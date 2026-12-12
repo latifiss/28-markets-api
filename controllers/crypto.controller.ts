@@ -55,156 +55,57 @@ const invalidateCryptoCache = async (symbol: string | null = null): Promise<void
   }
 };
 
-export const createCrypto = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+export const createCrypto = async (req: Request, res: Response): Promise<void> => {
   try {
-    const {
-      id,
-      symbol,
-      name,
-      image,
-      current_price,
-      market_cap,
-      market_cap_rank,
-      fully_diluted_valuation,
-      total_volume,
-      high_24h,
-      low_24h,
-      price_change_24h,
-      price_change_percentage_24h,
-      market_cap_change_24h,
-      market_cap_change_percentage_24h,
-    } = req.body;
+    const body = req.body || {};
+    const code = ensureString(body.code ?? body.id).trim().toLowerCase();
+    const symbol = ensureString(body.symbol).trim().toUpperCase();
+    const price = Number(body.price ?? body.current_price);
 
-    const symbolStr = ensureString(symbol);
-    
-    if (!symbolStr || symbolStr.length < 2 || symbolStr.length > 10) {
+    if (!code || !symbol || !body.name || !Number.isFinite(price) || price < 0) {
       res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Symbol must be between 2 and 10 characters',
-        details: {
-          symbol: symbolStr || 'missing',
-          expected: '2-10 characters',
-        },
+        success: false, code: 400,
+        message: 'Required fields: code, name, symbol, price',
       });
       return;
     }
-
-    const requiredFields = ['id', 'symbol', 'name', 'current_price'];
-    const missingFields = requiredFields.filter((field) => !req.body[field]);
-    if (missingFields.length > 0) {
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Missing required fields',
-        details: { missingFields },
-      });
+    if ((req as any).rateLimit?.remaining === 0) {
+      res.status(429).json({ success: false, code: 429, message: 'Too many requests. Rate limit exceeded' });
       return;
     }
 
-    if ((req as any).rateLimit && (req as any).rateLimit.remaining === 0) {
-      res.status(429).json({
-        success: false,
-        code: 429,
-        message: 'Too many requests. Rate limit exceeded',
-        details: {
-          limit: (req as any).rateLimit.limit,
-          resetIn: (req as any).rateLimit.resetIn,
-        },
-      });
+    const existing = await Crypto.findOne({ $or: [{ code }, { symbol }] });
+    if (existing) {
+      res.status(409).json({ success: false, code: 409, message: 'Crypto already exists', details: { existingCode: existing.code, existingSymbol: existing.symbol } });
       return;
     }
 
-    const existingCrypto = await (Crypto as any).findOne({
-      $or: [{ id }, { symbol: symbolStr.toUpperCase() }],
-    });
+    const timestamp = body.last_updated ? new Date(body.last_updated) : new Date();
+    const history = Array.isArray(body.price_history) && body.price_history.length
+      ? body.price_history.map((entry: any) => ({
+          date: entry.date ? new Date(entry.date) : timestamp,
+          price: Number(entry.price),
+          ...(entry.percentage_change !== undefined ? { percentage_change: Number(entry.percentage_change) } : {}),
+        }))
+      : [{ date: timestamp, price, ...(body.percentage_change !== undefined ? { percentage_change: Number(body.percentage_change) } : {}) }];
 
-    if (existingCrypto) {
-      res.status(409).json({
-        success: false,
-        code: 409,
-        message: 'Crypto already exists',
-        details: {
-          existingId: existingCrypto.id,
-          existingSymbol: existingCrypto.symbol,
-        },
-      });
-      return;
-    }
-
-    const newCrypto = new (Crypto as any)({
-      id,
-      symbol: symbolStr.toLowerCase(),
-      name,
-      image,
-      current_price,
-      market_cap,
-      market_cap_rank,
-      fully_diluted_valuation,
-      total_volume,
-      high_24h,
-      low_24h,
-      price_change_24h,
-      price_change_percentage_24h,
-      market_cap_change_24h,
-      market_cap_change_percentage_24h,
-      price_history: [
-        {
-          date: new Date(),
-          price: current_price,
-        },
-      ],
-      last_updated: new Date(),
-    });
-
-    const savedCrypto = await newCrypto.save();
-    await invalidateCryptoCache(savedCrypto.symbol);
-    publishCryptoUpdate(savedCrypto.symbol, savedCrypto);
-
-    res.status(201).json({
-      success: true,
-      code: 201,
-      message: 'Crypto created successfully',
-      data: savedCrypto,
-    });
+    const payload: any = { ...body, code, id: code, symbol, category: body.category || 'Cryptocurrency', price, current_price: price, price_history: history, last_updated: timestamp };
+    delete payload.q4_forecast;
+    const savedCrypto = await new Crypto(payload).save();
+    await invalidateCryptoCache(symbol);
+    publishCryptoUpdate(symbol, savedCrypto);
+    res.status(201).json({ success: true, code: 201, message: 'Crypto created successfully', data: savedCrypto });
   } catch (error: any) {
     if (error.code === 11000) {
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Duplicate entry',
-        details: {
-          duplicateField: Object.keys(error.keyPattern)[0],
-          duplicateValue: Object.values(error.keyValue)[0],
-        },
-      });
+      res.status(409).json({ success: false, code: 409, message: 'Crypto code or symbol already exists' });
       return;
     }
-
     if (error.name === 'ValidationError') {
-      const errors = Object.values(error.errors).map((err: any) => ({
-        field: err.path,
-        message: err.message,
-      }));
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Validation failed',
-        details: { errors },
-      });
+      res.status(400).json({ success: false, code: 400, message: 'Validation failed', details: { errors: Object.values(error.errors).map((err: any) => ({ field: err.path, message: err.message })) } });
       return;
     }
-
     console.error('Create crypto error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error creating crypto',
-      errorId: `CRYPTO-ERR-${Date.now()}`,
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error creating crypto', errorId: `CRYPTO-ERR-${Date.now()}` });
   }
 };
 
@@ -3019,99 +2920,69 @@ export const getCoinHistoryStats = async (
   }
 };
 
-export const bulkUpsertCryptos = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+export const bulkUpsertCryptos = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { cryptos } = req.body;
-
-    if (!cryptos || !Array.isArray(cryptos) || cryptos.length === 0) {
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Cryptos array is required and must not be empty',
-      });
+    const cryptos = Array.isArray(req.body?.cryptos) ? req.body.cryptos : (req.body && typeof req.body === 'object' ? [req.body] : []);
+    if (!cryptos.length) {
+      res.status(400).json({ success: false, code: 400, message: 'Provide a crypto object or a non-empty cryptos array' });
+      return;
+    }
+    if ((req as any).rateLimit?.remaining === 0) {
+      res.status(429).json({ success: false, code: 429, message: 'Too many requests. Rate limit exceeded' });
       return;
     }
 
-    const results: {
-      created: Array<{ id: any; symbol: any }>;
-      updated: Array<{ id: any; symbol: any }>;
-      failed: Array<{ id: any; symbol: any; error: string }>;
-    } = {
-      created: [],
-      updated: [],
-      failed: [],
-    };
+    const results: { created: Array<{ code: string; symbol: string }>; updated: Array<{ code: string; symbol: string }>; failed: Array<{ code?: string; symbol?: string; error: string }> } = { created: [], updated: [], failed: [] };
 
-    for (const cryptoData of cryptos) {
+    for (const source of cryptos) {
       try {
-        const existingCrypto = await (Crypto as any).findOne({ id: cryptoData.id });
+        const code = ensureString(source.code ?? source.id).trim().toLowerCase();
+        const symbol = ensureString(source.symbol).trim().toUpperCase();
+        const price = Number(source.price ?? source.current_price);
+        if (!code || !symbol || !source.name || !Number.isFinite(price) || price < 0) throw new Error('Required fields: code, name, symbol, price');
 
-        if (existingCrypto) {
-          const updated = await (Crypto as any).findOneAndUpdate(
-            { id: cryptoData.id },
-            {
-              ...cryptoData,
-              symbol: cryptoData.symbol.toLowerCase(),
-              last_updated: new Date(),
-              $push: {
-                price_history: {
-                  $each: [{
-                    date: new Date(),
-                    price: cryptoData.current_price,
-                  }],
-                  $position: 0,
-                  $slice: 1000,
-                },
-              },
-            },
-            { new: true }
-          );
-          results.updated.push({ id: cryptoData.id, symbol: cryptoData.symbol });
-          publishCryptoUpdate(updated?.symbol ?? cryptoData.symbol, updated ?? cryptoData);
+        const timestamp = source.last_updated ? new Date(source.last_updated) : new Date();
+        const suppliedHistory = Array.isArray(source.price_history) ? source.price_history : [];
+        const historyEntries = suppliedHistory.map((entry: any) => ({
+          date: entry.date ? new Date(entry.date) : timestamp,
+          price: Number(entry.price),
+          ...(entry.percentage_change !== undefined ? { percentage_change: Number(entry.percentage_change) } : {}),
+        })).filter((entry: any) => Number.isFinite(entry.price) && !Number.isNaN(entry.date.getTime()));
+
+        const fields: any = { ...source, code, id: code, symbol, category: source.category || 'Cryptocurrency', price, current_price: price, last_updated: timestamp };
+        delete fields.q4_forecast;
+        delete fields.price_history;
+
+        const existing = await Crypto.findOne({ $or: [{ code }, { id: code }, { symbol }] });
+        let saved: any;
+        if (existing) {
+          const update: any = { $set: fields };
+          if (historyEntries.length) update.$push = { price_history: { $each: historyEntries, $slice: -10000 } };
+          else update.$push = { price_history: { $each: [{ date: timestamp, price, ...(source.percentage_change !== undefined ? { percentage_change: Number(source.percentage_change) } : {}) }], $slice: -10000 } };
+          saved = await Crypto.findOneAndUpdate({ _id: existing._id }, update, { returnDocument: 'after', runValidators: true });
+          results.updated.push({ code, symbol });
         } else {
-          const newCrypto = new (Crypto as any)({
-            ...cryptoData,
-            symbol: cryptoData.symbol.toLowerCase(),
-            price_history: [{
-              date: new Date(),
-              price: cryptoData.current_price,
-            }],
-            last_updated: new Date(),
-          });
-          await newCrypto.save();
-          results.created.push({ id: cryptoData.id, symbol: cryptoData.symbol });
-          publishCryptoUpdate(newCrypto.symbol ?? cryptoData.symbol, newCrypto);
+          fields.price_history = historyEntries.length ? historyEntries : [{ date: timestamp, price, ...(source.percentage_change !== undefined ? { percentage_change: Number(source.percentage_change) } : {}) }];
+          saved = await new Crypto(fields).save();
+          results.created.push({ code, symbol });
         }
-
-        await invalidateCryptoCache(cryptoData.symbol);
+        await invalidateCryptoCache(symbol);
+        publishCryptoUpdate(symbol, saved);
       } catch (error: any) {
-        results.failed.push({
-          id: cryptoData.id,
-          symbol: cryptoData.symbol,
-          error: error.message,
-        });
+        results.failed.push({ code: source.code ?? source.id, symbol: source.symbol, error: error.message || 'Unknown error' });
       }
     }
 
     res.status(200).json({
-      success: true,
-      code: 200,
-      message: `Bulk upsert completed: ${results.created.length} created, ${results.updated.length} updated, ${results.failed.length} failed`,
+      success: results.failed.length === 0,
+      code: results.failed.length === 0 ? 200 : 207,
+      message: `Crypto upsert completed: ${results.created.length} created, ${results.updated.length} updated, ${results.failed.length} failed`,
       data: results,
     });
-
-    // A light summary event for clients that only care about "something changed".
     broadcast('crypto', 'bulk_upsert_completed', results);
   } catch (error: any) {
     console.error('Bulk upsert cryptos error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error during bulk upsert',
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error during bulk upsert' });
   }
 };
 
