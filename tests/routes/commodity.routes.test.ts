@@ -22,7 +22,7 @@ describe('Commodity routes', () => {
       name: 'Gold',
       unit: 'oz',
       category: 'metals',
-      currentPrice: 100,
+      price: 100,
       percentage_change: 0,
       last_updated: new Date(),
     });
@@ -39,11 +39,11 @@ describe('Commodity routes', () => {
     const response = await request(createApp())
       .post('/api/v1/commodities/GOLD/price')
       .set('Authorization', `Bearer ${token}`)
-      .send({ currentPrice: 110 })
+      .send({ price: 110 })
       .expect(200);
 
     expect(response.body?.success).toBe(true);
     expect(response.body?.data?.code).toBe('GOLD');
-    expect(response.body?.data?.currentPrice).toBe(110);
+    expect(response.body?.data?.price).toBe(110);
   });
 });
