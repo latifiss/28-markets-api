@@ -12,7 +12,7 @@ const invalidateCache = async (code: string | null = null): Promise<void> => {
 export const createIndex = async (req: Request, res: Response): Promise<void> => {
   try {
     const indexData = req.body;
-    const requiredFields = ['code', 'symbol', 'name', 'currentPrice'];
+    const requiredFields = ['code', 'name', 'country', 'category', 'price', 'percentage_change'];
     const missingFields = requiredFields.filter((field) => !indexData[field]);
 
     if (missingFields.length > 0) {
@@ -39,11 +39,14 @@ export const createIndex = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    indexData.price_history = indexData.price_history || [];
-    indexData.price_history.push({
-      date: new Date(),
-      price: indexData.currentPrice,
-    });
+    indexData.price_history = Array.isArray(indexData.price_history) ? indexData.price_history : [];
+    if (indexData.price_history.length === 0) {
+      indexData.price_history.push({
+        date: indexData.last_updated || new Date(),
+        price: indexData.price,
+        percentage_change: indexData.percentage_change,
+      });
+    }
 
     const newIndex = await Index.create(indexData);
     await invalidateCache(indexData.code);
@@ -108,23 +111,20 @@ export const updateIndex = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const updateOperations: any = { $set: { ...updateData } };
+    const { price_history: incomingHistory, q4_forecast: _ignoredForecast, ...fieldsToUpdate } = updateData;
+    const updateOperations: any = { $set: { ...fieldsToUpdate } };
 
-    if (
-      updateData.currentPrice !== undefined &&
-      updateData.currentPrice !== index.currentPrice
-    ) {
-      updateOperations.$set.last_updated = new Date();
+    if (updateData.price !== undefined) {
+      const latestScrapedPoint = Array.isArray(incomingHistory) && incomingHistory.length > 0
+        ? incomingHistory[incomingHistory.length - 1]
+        : null;
 
+      updateOperations.$set.last_updated = updateData.last_updated || new Date();
       updateOperations.$push = {
         price_history: {
-          $each: [
-            {
-              date: new Date(),
-              price: updateData.currentPrice,
-            },
-          ],
-          $position: 0,
+          date: latestScrapedPoint?.date || updateData.last_updated || new Date(),
+          price: updateData.price,
+          percentage_change: updateData.percentage_change,
         },
       };
     }
@@ -340,18 +340,11 @@ export const getIndexHistory = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    // Limit price_history to last 5 days by default
-    const now = new Date();
-    const fiveDaysAgo = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000);
-    const limitedHistory = (index.price_history || []).filter((entry: any) => {
-      const entryDate = new Date(entry.date);
-      return entryDate >= fiveDaysAgo;
-    });
-
+    // Return the complete stored history. Entries are never truncated during ingestion.
     const result = {
       code: index.code,
       name: index.name,
-      price_history: limitedHistory,
+      price_history: index.price_history || [],
     };
 
     await setCache(cacheKey, result);
@@ -376,9 +369,9 @@ export const getIndexHistory = async (req: Request, res: Response): Promise<void
 export const addIndexHistory = async (req: Request, res: Response): Promise<void> => {
   try {
     const { code } = req.params;
-    const { date, price } = req.body;
+    const { date, price, percentage_change } = req.body;
 
-    if (!price) {
+    if (price === undefined || price === null || Number.isNaN(Number(price))) {
       res.status(400).json({
         success: false,
         code: 400,
@@ -390,7 +383,8 @@ export const addIndexHistory = async (req: Request, res: Response): Promise<void
 
     const newPriceEntry = {
       date: date || new Date(),
-      price,
+      price: Number(price),
+      percentage_change: percentage_change === undefined ? undefined : Number(percentage_change),
     };
 
     const updatedIndex = await Index.findOneAndUpdate(
@@ -439,70 +433,52 @@ export const updateIndexPrice = async (req: Request, res: Response): Promise<voi
   try {
     const { code } = req.params;
     const codeString = Array.isArray(code) ? code[0] : code;
-    const { currentPrice, value_change, percentage_change } = req.body;
+    const { price, percentage_change, monthly_change, yearly_change } = req.body;
 
-    if (!currentPrice) {
+    if (price === undefined || price === null || Number.isNaN(Number(price))) {
       res.status(400).json({
         success: false,
         code: 400,
-        message: 'Current price is required',
-        details: { required: ['currentPrice'] },
+        message: 'Price is required',
+        details: { required: ['price'] },
       });
       return;
     }
 
-    const index = await Index.findOne({ code });
-    if (!index) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Index not found',
-        details: { code },
-      });
-      return;
-    }
-
-    const oldPrice = index.currentPrice;
     const now = new Date();
-
     const updateOperations: any = {
       $set: {
+        price: Number(price),
         last_updated: now,
-        currentPrice,
       },
       $push: {
         price_history: {
-          $each: [
-            {
-              date: now,
-              price: currentPrice,
-            }
-          ],
-          $position: 0,
+          date: now,
+          price: Number(price),
+          percentage_change: percentage_change === undefined ? undefined : Number(percentage_change),
         },
       },
     };
 
-    if (oldPrice !== currentPrice) {
-      updateOperations.$push.price_history.$each.unshift({
-        date: now,
-        price: oldPrice,
-      });
-    }
-
-    if (value_change !== undefined) {
-      updateOperations.$set.value_change = value_change;
-    }
-
-    if (percentage_change !== undefined) {
-      updateOperations.$set.percentage_change = percentage_change;
-    }
+    if (percentage_change !== undefined) updateOperations.$set.percentage_change = Number(percentage_change);
+    if (monthly_change !== undefined) updateOperations.$set.monthly_change = Number(monthly_change);
+    if (yearly_change !== undefined) updateOperations.$set.yearly_change = Number(yearly_change);
 
     const updatedIndex = await Index.findOneAndUpdate(
       { code: codeString },
       updateOperations,
-      { new: true }
+      { new: true, runValidators: true }
     );
+
+    if (!updatedIndex) {
+      res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Index not found',
+        details: { code: codeString },
+      });
+      return;
+    }
 
     await invalidateCache(codeString);
 
