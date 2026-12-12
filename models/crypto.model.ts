@@ -1,17 +1,26 @@
 import './strictUpdateValidation';
-import mongoose, { Schema } from 'mongoose';
+import mongoose, { Schema, Document } from 'mongoose';
 
 interface IPriceHistory {
   date: Date;
   price: number;
+  percentage_change?: number;
 }
 
 interface ICrypto extends Document {
-  id: string;
-  symbol: string;
+  code: string;
+  id?: string;
   name: string;
-  image?: string;
-  current_price: number;
+  symbol: string;
+  category: string;
+  price: number;
+  price_ngn?: number;
+  price_ghs?: number;
+  price_kes?: number;
+  price_ugx?: number;
+  price_xof?: number;
+  price_xaf?: number;
+  price_zar?: number;
   market_cap?: number;
   market_cap_rank?: number;
   fully_diluted_valuation?: number;
@@ -19,7 +28,21 @@ interface ICrypto extends Document {
   high_24h?: number;
   low_24h?: number;
   price_change_24h?: number;
+  percentage_change?: number;
   price_change_percentage_24h?: number;
+  price_change_percentage_7d?: number;
+  price_change_percentage_30d?: number;
+  circulating_supply?: number;
+  total_supply?: number;
+  max_supply?: number;
+  ath?: number;
+  ath_change_percentage?: number;
+  ath_date?: Date;
+  atl?: number;
+  atl_change_percentage?: number;
+  atl_date?: Date;
+  image?: string;
+  current_price?: number;
   market_cap_change_24h?: number;
   market_cap_change_percentage_24h?: number;
   price_history: IPriceHistory[];
@@ -28,6 +51,76 @@ interface ICrypto extends Document {
   updatedAt: Date;
   current_price_formatted: string;
 }
+
+const priceHistorySchema = new Schema<IPriceHistory>(
+  {
+    date: { type: Date, required: true },
+    price: { type: Number, required: true },
+    percentage_change: { type: Number },
+  },
+  { _id: false },
+);
+
+const cryptoSchema = new Schema<ICrypto>(
+  {
+    code: { type: String, required: true, trim: true, lowercase: true, unique: true },
+    id: { type: String, trim: true, lowercase: true },
+    name: { type: String, required: true, trim: true },
+    symbol: { type: String, required: true, trim: true, uppercase: true },
+    category: { type: String, trim: true, default: 'Cryptocurrency' },
+    price: { type: Number, required: true, min: 0 },
+    price_ngn: { type: Number, min: 0 },
+    price_ghs: { type: Number, min: 0 },
+    price_kes: { type: Number, min: 0 },
+    price_ugx: { type: Number, min: 0 },
+    price_xof: { type: Number, min: 0 },
+    price_xaf: { type: Number, min: 0 },
+    price_zar: { type: Number, min: 0 },
+    market_cap: { type: Number, min: 0 },
+    market_cap_rank: { type: Number, min: 1 },
+    fully_diluted_valuation: { type: Number, min: 0 },
+    total_volume: { type: Number, min: 0 },
+    high_24h: { type: Number, min: 0 },
+    low_24h: { type: Number, min: 0 },
+    price_change_24h: { type: Number },
+    percentage_change: { type: Number },
+    price_change_percentage_24h: { type: Number },
+    price_change_percentage_7d: { type: Number },
+    price_change_percentage_30d: { type: Number },
+    circulating_supply: { type: Number, min: 0 },
+    total_supply: { type: Number, min: 0 },
+    max_supply: { type: Number, min: 0 },
+    ath: { type: Number, min: 0 },
+    ath_change_percentage: { type: Number },
+    ath_date: { type: Date },
+    atl: { type: Number, min: 0 },
+    atl_change_percentage: { type: Number },
+    atl_date: { type: Date },
+    image: { type: String, trim: true },
+    // Legacy aliases retained while existing API consumers migrate to code/price.
+    current_price: { type: Number, min: 0 },
+    market_cap_change_24h: { type: Number },
+    market_cap_change_percentage_24h: { type: Number },
+    price_history: { type: [priceHistorySchema], default: [] },
+    last_updated: { type: Date, default: Date.now },
+  },
+  { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } },
+);
+
+cryptoSchema.index({ symbol: 1 });
+cryptoSchema.index({ market_cap_rank: 1 });
+cryptoSchema.index({ percentage_change: -1 });
+cryptoSchema.index({ price_change_percentage_24h: -1 });
+cryptoSchema.index({ price_change_percentage_7d: -1 });
+cryptoSchema.index({ price_change_percentage_30d: -1 });
+cryptoSchema.index({ 'price_history.date': -1 });
+
+cryptoSchema.virtual('current_price_formatted').get(function(this: ICrypto) {
+  const value = this.price ?? this.current_price ?? 0;
+  return `$${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+});
+
+const Crypto = mongoose.model<ICrypto>('Crypto', cryptoSchema);
 
 interface ICoinGainer extends Document {
   symbol: string;
