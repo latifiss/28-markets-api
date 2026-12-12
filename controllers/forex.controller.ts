@@ -96,7 +96,7 @@ export const createForex = async (req: Request, res: Response): Promise<void> =>
       'currentPrice',
     ];
 
-    const missingFields = requiredFields.filter((field) => !req.body[field]);
+    const missingFields = requiredFields.filter((field) => req.body[field] === undefined || req.body[field] === null || req.body[field] === '');
     if (missingFields.length > 0) {
       res.status(400).json({
         success: false,
@@ -107,29 +107,35 @@ export const createForex = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    const now = req.body.last_updated ? new Date(req.body.last_updated) : new Date();
+    const initialHistory = Array.isArray(req.body.price_history) && req.body.price_history.length
+      ? req.body.price_history.map((entry: any) => ({
+          date: new Date(entry.date),
+          price: Number(entry.price),
+          percentage_change: entry.percentage_change === undefined ? undefined : Number(entry.percentage_change),
+        }))
+      : [{
+          date: now,
+          price: Number(currentPrice),
+          percentage_change: percentage_change === undefined ? undefined : Number(percentage_change),
+        }];
+
     const newForex = new Forex({
       code,
       name,
       from_currency,
       from_code: from_code.toUpperCase(),
       to_currency,
-      to_code: to_code.toUpperCase(),
-      currentPrice,
-      percentage_change: percentage_change || 0,
-      monthly_change: monthly_change || 0,
-      yearly_change: yearly_change || 0,
-      last_updated: new Date(),
+      to_code,
+      currentPrice: Number(currentPrice),
+      percentage_change: percentage_change ?? 0,
+      monthly_change: monthly_change ?? 0,
+      yearly_change: yearly_change ?? 0,
+      price_history: initialHistory,
+      last_updated: now,
     });
 
     const savedForex = await newForex.save();
-
-    await PriceHistory.create({
-      forex_code: code,
-      history: [{
-        date: new Date(),
-        price: currentPrice,
-      }],
-    });
 
     await invalidateCache(code);
     publishForexUpdate(code, savedForex);
@@ -261,30 +267,27 @@ export const getForex = async (req: Request, res: Response): Promise<void> => {
 export const updateForex = async (req: Request, res: Response): Promise<void> => {
   try {
     const code = paramToString(req.params.code);
-    const { currentPrice, ...updateData } = req.body;
+    const {
+      price_history: incomingHistory,
+      q4_forecast: _ignoredForecast,
+      currentPrice,
+      last_updated,
+      ...updateData
+    } = req.body;
 
     if (updateData.from_code && updateData.from_code.length !== 3) {
       res.status(400).json({
-        success: false,
-        code: 400,
+        success: false, code: 400,
         message: 'From currency code must be exactly 3 characters',
-        details: {
-          from_code: updateData.from_code,
-          expected: '3 characters',
-        },
+        details: { from_code: updateData.from_code, expected: '3 characters' },
       });
       return;
     }
-
     if (updateData.to_code && updateData.to_code.length !== 3) {
       res.status(400).json({
-        success: false,
-        code: 400,
+        success: false, code: 400,
         message: 'To currency code must be exactly 3 characters',
-        details: {
-          to_code: updateData.to_code,
-          expected: '3 characters',
-        },
+        details: { to_code: updateData.to_code, expected: '3 characters' },
       });
       return;
     }
@@ -292,99 +295,63 @@ export const updateForex = async (req: Request, res: Response): Promise<void> =>
     const forex = await Forex.findOne({ code });
     if (!forex) {
       res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Forex pair not found',
-        details: { code },
+        success: false, code: 404, message: 'Forex pair not found', details: { code },
       });
       return;
     }
 
-    const updateOperations: any = {
-      $set: {
-        ...updateData,
-        last_updated: new Date(),
-      },
-    };
-
-    const oldPrice = forex.currentPrice;
-
-    if (currentPrice !== undefined && currentPrice !== oldPrice) {
-      const percentage_change =
-        ((currentPrice - oldPrice) / oldPrice) * 100;
-
-      updateOperations.$set.currentPrice = currentPrice;
-      updateOperations.$set.percentage_change = parseFloat(
-        percentage_change.toFixed(4),
-      );
+    const updateOperations: any = { $set: { ...updateData } };
+    const nextPrice = currentPrice !== undefined ? Number(currentPrice) : undefined;
+    if (nextPrice !== undefined) {
+      if (!Number.isFinite(nextPrice)) {
+        res.status(400).json({ success: false, code: 400, message: 'Price must be a valid number' });
+        return;
+      }
+      const point = Array.isArray(incomingHistory) && incomingHistory.length
+        ? incomingHistory[incomingHistory.length - 1]
+        : null;
+      const now = last_updated ? new Date(last_updated) : (point?.date ? new Date(point.date) : new Date());
+      updateOperations.$set.currentPrice = nextPrice;
+      updateOperations.$set.last_updated = now;
+      updateOperations.$push = {
+        price_history: {
+          date: now,
+          price: nextPrice,
+          percentage_change: point?.percentage_change ?? updateData.percentage_change,
+        },
+      };
+    } else if (last_updated) {
+      updateOperations.$set.last_updated = new Date(last_updated);
     }
 
     const updatedForex = await Forex.findOneAndUpdate(
       { code },
       updateOperations,
-      { new: true },
+      { new: true, runValidators: true },
     );
-
-    if (currentPrice !== undefined && currentPrice !== oldPrice) {
-      await PriceHistory.findOneAndUpdate(
-        { forex_code: code },
-        {
-          $push: {
-            history: {
-              $each: [{
-                date: new Date(),
-                price: currentPrice,
-              }],
-              $position: 0,
-            },
-          },
-        },
-        { upsert: true }
-      );
-    }
 
     await invalidateCache(code);
     publishForexUpdate(code, updatedForex);
 
     res.status(200).json({
-      success: true,
-      code: 200,
-      message: 'Forex pair updated successfully',
-      data: updatedForex,
+      success: true, code: 200, message: 'Forex pair updated successfully', data: updatedForex,
     });
   } catch (error: any) {
     if (error.code === 11000) {
       res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Duplicate entry. Forex code already exists',
-        details: {
-          duplicateField: 'code',
-          duplicateValue: error.keyValue.code,
-        },
+        success: false, code: 400, message: 'Duplicate entry. Forex code already exists',
+        details: { duplicateField: 'code', duplicateValue: error.keyValue.code },
       });
       return;
     }
-
     if (error.name === 'ValidationError') {
-      const errors = Object.values(error.errors).map((err: any) => ({
-        field: err.path,
-        message: err.message,
-      }));
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Validation failed',
-        details: { errors },
-      });
+      const errors = Object.values(error.errors).map((err: any) => ({ field: err.path, message: err.message }));
+      res.status(400).json({ success: false, code: 400, message: 'Validation failed', details: { errors } });
       return;
     }
-
     console.error('Update error:', error);
     res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error updating Forex pair',
+      success: false, code: 500, message: 'Internal server error updating Forex pair',
       errorId: `ERR-${Date.now()}`,
     });
   }
@@ -464,30 +431,10 @@ export const getForexHistory = async (req: Request, res: Response): Promise<void
       query['history.date'] = { $gte: startDate };
     }
 
-    const priceHistory = await PriceHistory.aggregate([
-      { $match: { forex_code: code } },
-      { $unwind: '$history' },
-      ...(startDate ? [{ $match: { 'history.date': { $gte: startDate } } }] : []),
-      { $sort: { 'history.date': -1 } },
-      { $limit: Number(limit) },
-      { $group: {
-        _id: '$_id',
-        forex_code: { $first: '$forex_code' },
-        history: { $push: '$history' },
-        createdAt: { $first: '$createdAt' },
-        updatedAt: { $first: '$updatedAt' }
-      }}
-    ]);
-
-    if (!priceHistory.length) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Price history not found',
-        details: { code },
-      });
-      return;
-    }
+    const embeddedHistory = (forex.price_history || []).filter((entry: any) =>
+      !startDate || new Date(entry.date) >= startDate
+    ).sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, Math.max(1, Number(limit)));
 
     const result = {
       code: forex.code,
@@ -498,7 +445,10 @@ export const getForexHistory = async (req: Request, res: Response): Promise<void
       to_code: forex.to_code,
       currentPrice: forex.currentPrice,
       percentage_change: forex.percentage_change,
-      ...priceHistory[0]
+      monthly_change: forex.monthly_change,
+      yearly_change: forex.yearly_change,
+      price_history: embeddedHistory,
+      last_updated: forex.last_updated,
     };
 
     await setCache(cacheKey, result, 300);
@@ -523,74 +473,39 @@ export const getForexHistory = async (req: Request, res: Response): Promise<void
 export const addForexHistory = async (req: Request, res: Response): Promise<void> => {
   try {
     const code = paramToString(req.params.code);
-    const { date, price } = req.body;
-
-    if (!price) {
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Price is required',
-        details: {
-          required: ['price'],
-        },
-      });
-      return;
-    }
-
-    const forex = await Forex.findOne({ code });
-    if (!forex) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Forex pair not found',
-        details: { code },
-      });
+    const { date, price, percentage_change } = req.body;
+    if (price === undefined || price === null || !Number.isFinite(Number(price))) {
+      res.status(400).json({ success: false, code: 400, message: 'Price is required', details: { required: ['price'] } });
       return;
     }
 
     const newPriceEntry = {
       date: date ? new Date(date) : new Date(),
       price: Number(price),
+      percentage_change: percentage_change === undefined ? undefined : Number(percentage_change),
     };
-
-    const priceHistory = await PriceHistory.findOneAndUpdate(
-      { forex_code: code },
+    const updatedForex = await Forex.findOneAndUpdate(
+      { code },
       {
-        $push: {
-          history: {
-            $each: [newPriceEntry],
-            $position: 0,
-          },
-        },
+        $push: { price_history: newPriceEntry },
+        $set: { last_updated: newPriceEntry.date },
       },
-      { upsert: true, new: true }
+      { new: true, runValidators: true },
     );
-
-    const MAX_HISTORY_ENTRIES = 5000;
-    if (priceHistory.history.length > MAX_HISTORY_ENTRIES) {
-      priceHistory.history = priceHistory.history.slice(0, MAX_HISTORY_ENTRIES);
-      await priceHistory.save();
+    if (!updatedForex) {
+      res.status(404).json({ success: false, code: 404, message: 'Forex pair not found', details: { code } });
+      return;
     }
 
     await invalidateCache(code);
-
     res.status(200).json({
-      success: true,
-      code: 200,
-      message: 'Price history added successfully',
-      data: {
-        code: forex.code,
-        name: forex.name,
-        new_price_entry: newPriceEntry,
-        total_history_entries: priceHistory.history.length,
-      },
+      success: true, code: 200, message: 'Price history added successfully',
+      data: { code, new_price_entry: newPriceEntry, total_history_entries: updatedForex.price_history.length },
     });
   } catch (error: any) {
     console.error('Add history error:', error);
     res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error adding price history',
+      success: false, code: 500, message: 'Internal server error adding price history',
       errorId: `ERR-${Date.now()}`,
     });
   }
@@ -599,85 +514,31 @@ export const addForexHistory = async (req: Request, res: Response): Promise<void
 export const updateForexPrice = async (req: Request, res: Response): Promise<void> => {
   try {
     const code = paramToString(req.params.code);
-    const { currentPrice } = req.body;
-
-    if (!currentPrice) {
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Current price is required',
-        details: {
-          required: ['currentPrice'],
-        },
-      });
+    const { currentPrice, percentage_change } = req.body;
+    const price = Number(currentPrice);
+    if (currentPrice === undefined || currentPrice === null || !Number.isFinite(price)) {
+      res.status(400).json({ success: false, code: 400, message: 'Current price is required', details: { required: ['currentPrice'] } });
       return;
     }
 
-    const forex = await Forex.findOne({ code });
-    if (!forex) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Forex pair not found',
-        details: { code },
-      });
-      return;
-    }
-
-    const updateOperations: any = {
-      $set: {
-        last_updated: new Date(),
-      },
+    const now = new Date();
+    const update: any = {
+      $set: { currentPrice: price, last_updated: now },
+      $push: { price_history: { date: now, price, percentage_change: percentage_change === undefined ? undefined : Number(percentage_change) } },
     };
+    if (percentage_change !== undefined) update.$set.percentage_change = Number(percentage_change);
 
-    if (currentPrice !== forex.currentPrice) {
-      const percentage_change =
-        ((currentPrice - forex.currentPrice) / forex.currentPrice) * 100;
-      updateOperations.$set.currentPrice = currentPrice;
-      updateOperations.$set.percentage_change = parseFloat(
-        percentage_change.toFixed(4),
-      );
-
-      await PriceHistory.findOneAndUpdate(
-        { forex_code: code },
-        {
-          $push: {
-            history: {
-              $each: [{
-                date: new Date(),
-                price: currentPrice,
-              }],
-              $position: 0,
-            },
-          },
-        },
-        { upsert: true }
-      );
+    const updatedForex = await Forex.findOneAndUpdate({ code }, update, { new: true, runValidators: true });
+    if (!updatedForex) {
+      res.status(404).json({ success: false, code: 404, message: 'Forex pair not found', details: { code } });
+      return;
     }
-
-    const updatedForex = await Forex.findOneAndUpdate(
-      { code },
-      updateOperations,
-      { new: true },
-    );
-
     await invalidateCache(code);
     publishForexUpdate(code, updatedForex);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      message: 'Forex price updated successfully',
-      data: updatedForex,
-    });
+    res.status(200).json({ success: true, code: 200, message: 'Forex price updated successfully', data: updatedForex });
   } catch (error: any) {
     console.error('Update price error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error updating Forex price',
-      errorId: `ERR-${Date.now()}`,
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error updating Forex price', errorId: `ERR-${Date.now()}` });
   }
 };
 
