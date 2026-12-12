@@ -1431,8 +1431,7 @@ export const bulkDeleteForex = async (req: Request, res: Response): Promise<void
 export const bulkUpsertForex = async (req: Request, res: Response): Promise<void> => {
   try {
     const { items } = req.body;
-    
-    if (!items || !Array.isArray(items) || items.length === 0) {
+    if (!Array.isArray(items) || items.length === 0) {
       res.status(400).json({
         success: false,
         code: 400,
@@ -1442,105 +1441,86 @@ export const bulkUpsertForex = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    const result: BulkCreateResult = {
-      successful: [],
-      failed: [],
-    };
-
+    const result: BulkCreateResult = { successful: [], failed: [] };
     for (const item of items) {
       try {
-        const { code, currentPrice } = item;
-        
-        if (!code) {
+        const {
+          code, name, from_currency, from_code, to_currency, to_code,
+          currentPrice, percentage_change, monthly_change, yearly_change,
+          price_history: incomingHistory, last_updated,
+          q4_forecast: _ignoredForecast,
+        } = item;
+
+        if (!code || !name || !from_currency || !from_code || !to_currency || !to_code ||
+            currentPrice === undefined || currentPrice === null || !Number.isFinite(Number(currentPrice))) {
           result.failed.push({
+            code,
             operation: 'upsert_forex',
-            error: 'Forex code is required',
+            error: 'Required forex fields are missing or invalid',
             data: item,
           });
           continue;
         }
+        if (String(from_code).length !== 3 || String(to_code).length !== 3) {
+          result.failed.push({ code, operation: 'upsert_forex', error: 'Currency codes must be exactly 3 characters', data: item });
+          continue;
+        }
+
+        const timestamp = last_updated ? new Date(last_updated) : new Date();
+        const suppliedPoints = Array.isArray(incomingHistory) ? incomingHistory : [];
+        const latestPoint = suppliedPoints.length ? suppliedPoints[suppliedPoints.length - 1] : null;
+        const historyPoint = {
+          date: latestPoint?.date ? new Date(latestPoint.date) : timestamp,
+          price: Number(currentPrice),
+          percentage_change: latestPoint?.percentage_change ?? percentage_change,
+        };
 
         const existing = await Forex.findOne({ code });
-        let operation = 'updated';
-        
         if (existing) {
-          const updateOperations: any = {
+          const update: any = {
             $set: {
-              ...item,
-              last_updated: new Date(),
+              name, from_currency, from_code: String(from_code).toUpperCase(),
+              to_currency, to_code: String(to_code).toUpperCase(),
+              currentPrice: Number(currentPrice),
+              percentage_change: percentage_change ?? existing.percentage_change,
+              monthly_change: monthly_change ?? existing.monthly_change,
+              yearly_change: yearly_change ?? existing.yearly_change,
+              last_updated: timestamp,
             },
           };
-
-          if (currentPrice !== undefined && currentPrice !== existing.currentPrice) {
-            const percentage_change = ((currentPrice - existing.currentPrice) / existing.currentPrice) * 100;
-            updateOperations.$set.currentPrice = currentPrice;
-            updateOperations.$set.percentage_change = parseFloat(percentage_change.toFixed(4));
-
-            await PriceHistory.findOneAndUpdate(
-              { forex_code: code },
-              {
-                $push: {
-                  history: {
-                    $each: [{
-                      date: new Date(),
-                      price: currentPrice,
-                    }],
-                    $position: 0,
-                  },
-                },
-              },
-              { upsert: true }
-            );
+          // Scraper snapshots append to the existing history; incoming one-point
+          // arrays must never replace the accumulated records.
+          if (Number(currentPrice) !== existing.currentPrice || suppliedPoints.length > 0) {
+            update.$push = { price_history: historyPoint };
           }
-
-          await Forex.findOneAndUpdate(
-            { code },
-            updateOperations,
-            { new: true, runValidators: true }
-          );
+          await Forex.findOneAndUpdate({ code }, update, { new: true, runValidators: true });
         } else {
-          if (!currentPrice) {
-            result.failed.push({
-              code,
-              operation: 'upsert_forex',
-              error: 'Current price is required for new forex pairs',
-              data: item,
-            });
-            continue;
-          }
-
-          const newForex = new Forex({
-            ...item,
-            percentage_change: item.percentage_change || 0,
-            last_updated: new Date(),
+          const initialHistory = suppliedPoints.length
+            ? suppliedPoints.map((entry: any) => ({
+                date: new Date(entry.date || timestamp),
+                price: Number(entry.price),
+                percentage_change: entry.percentage_change,
+              }))
+            : [historyPoint];
+          await Forex.create({
+            code, name, from_currency,
+            from_code: String(from_code).toUpperCase(),
+            to_currency, to_code: String(to_code).toUpperCase(),
+            currentPrice: Number(currentPrice),
+            percentage_change: percentage_change ?? 0,
+            monthly_change: monthly_change ?? 0,
+            yearly_change: yearly_change ?? 0,
+            price_history: initialHistory,
+            last_updated: timestamp,
           });
-          
-          await newForex.save();
-
-          await PriceHistory.create({
-            forex_code: code,
-            history: [{
-              date: new Date(),
-              price: currentPrice,
-            }],
-          });
-          
-          operation = 'created';
         }
 
         await invalidateCache(code);
-        
-        result.successful.push({
-          code,
-          operation: `${operation}_forex`,
-        });
+        const saved = await Forex.findOne({ code });
+        if (saved) publishForexUpdate(code, saved);
+        result.successful.push({ code, operation: existing ? 'updated_forex' : 'created_forex' });
       } catch (error: any) {
-        result.failed.push({
-          code: item.code,
-          operation: 'upsert_forex',
-          error: error.message,
-          data: item,
-        });
+        result.failed.push({ code: item.code, operation: 'upsert_forex', error: error.message, data: item });
       }
     }
 
