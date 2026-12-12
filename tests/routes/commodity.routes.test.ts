@@ -6,6 +6,7 @@ jest.mock('../../lib/redis', () => ({
     get: async () => null,
     set: async () => 'OK',
     del: async () => 1,
+    incr: async () => 2,
     rPush: async () => 1,
   }),
 }));
@@ -43,7 +44,8 @@ describe('Commodity routes', () => {
       .expect(200);
 
     expect(response.body?.success).toBe(true);
-    expect(response.body?.data?.code).toBe('GOLD');
+    // Commodity codes are stored and returned in lowercase by the model schema.
+    expect(response.body?.data?.code).toBe('gold');
     expect(response.body?.data?.price).toBe(110);
   });
 });
