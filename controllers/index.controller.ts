@@ -13,7 +13,7 @@ export const createIndex = async (req: Request, res: Response): Promise<void> =>
   try {
     const indexData = req.body;
     const requiredFields = ['code', 'name', 'country', 'category', 'price', 'percentage_change'];
-    const missingFields = requiredFields.filter((field) => !indexData[field]);
+    const missingFields = requiredFields.filter((field) => indexData[field] === undefined || indexData[field] === null || indexData[field] === '');
 
     if (missingFields.length > 0) {
       res.status(400).json({
