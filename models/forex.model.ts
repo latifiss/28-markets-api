@@ -52,6 +52,11 @@ export interface IForex extends Document {
   percentage_change: number;
   monthly_change?: number;
   yearly_change?: number;
+  price_history: Array<{
+    date: Date;
+    price: number;
+    percentage_change?: number;
+  }>;
   last_updated: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -103,6 +108,14 @@ const forexSchema = new Schema<IForex>(
     },
     yearly_change: { 
       type: Number 
+    },
+    price_history: {
+      type: [{
+        date: { type: Date, required: true },
+        price: { type: Number, required: true },
+        percentage_change: { type: Number },
+      }],
+      default: [],
     },
     last_updated: { 
       type: Date, 
