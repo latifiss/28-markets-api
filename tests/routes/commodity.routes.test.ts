@@ -43,7 +43,8 @@ describe('Commodity routes', () => {
       .expect(200);
 
     expect(response.body?.success).toBe(true);
-    expect(response.body?.data?.code).toBe('GOLD');
+    // Commodity codes are stored and returned in lowercase by the model schema.
+    expect(response.body?.data?.code).toBe('gold');
     expect(response.body?.data?.price).toBe(110);
   });
 });
