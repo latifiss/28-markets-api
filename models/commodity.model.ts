@@ -1,98 +1,51 @@
 import './strictUpdateValidation';
 import mongoose, { Schema, Document } from 'mongoose';
 
-export interface IPriceHistory extends Document {
-  commodity_code: string;
-  history: Array<{
-    date: Date;
-    price: number;
-  }>;
-  createdAt: Date;
-  updatedAt: Date;
+export interface IPriceHistoryEntry {
+  date: Date;
+  price: number;
 }
-
-const priceHistorySchema = new Schema<IPriceHistory>(
-  {
-    commodity_code: { 
-      type: String, 
-      required: true, 
-      index: true 
-    },
-    history: [
-      {
-        date: { 
-          type: Date, 
-          required: true,
-          default: Date.now 
-        },
-        price: { 
-          type: Number, 
-          required: true 
-        },
-      },
-    ],
-  },
-  { 
-    timestamps: true,
-  }
-);
-
-priceHistorySchema.index({ commodity_code: 1, 'history.date': -1 });
-
-export const PriceHistory = mongoose.model<IPriceHistory>('CommodityPriceHistory', priceHistorySchema);
 
 export interface ICommodity extends Document {
   code: string;
   name: string;
   unit: string;
   category: string;
-  currentPrice: number;
+  price: number;
   percentage_change: number;
+  daily_change?: number;
+  monthly_percentage_change?: number;
+  yearly_percentage_change?: number;
+  price_history: IPriceHistoryEntry[];
   last_updated: Date;
   createdAt: Date;
   updatedAt: Date;
 }
 
-const commoditySchema = new Schema<ICommodity>(
+const priceHistoryEntrySchema = new Schema<IPriceHistoryEntry>(
   {
-    code: { 
-      type: String, 
-      required: true, 
-      unique: true
-    },
-    name: { 
-      type: String, 
-      required: true 
-    },
-    unit: { 
-      type: String, 
-      required: true 
-    },
-    category: {
-      type: String,
-      required: true,
-    },
-    currentPrice: { 
-      type: Number, 
-      required: true 
-    },
-    percentage_change: { 
-      type: Number, 
-      required: true 
-    },
-    last_updated: { 
-      type: Date, 
-      default: Date.now 
-    },
+    date: { type: Date, required: true },
+    price: { type: Number, required: true },
   },
-  { 
-    timestamps: true,
-  }
+  { _id: true },
 );
 
-commoditySchema.pre<ICommodity>('save', function () {
-  this.last_updated = new Date();
-});
+const commoditySchema = new Schema<ICommodity>(
+  {
+    code: { type: String, required: true, unique: true, trim: true, lowercase: true },
+    name: { type: String, required: true, trim: true },
+    unit: { type: String, required: true, trim: true },
+    category: { type: String, required: true, trim: true, lowercase: true },
+    price: { type: Number, required: true },
+    percentage_change: { type: Number, required: true },
+    daily_change: { type: Number },
+    monthly_percentage_change: { type: Number },
+    yearly_percentage_change: { type: Number },
+    price_history: { type: [priceHistoryEntrySchema], default: [] },
+    last_updated: { type: Date, default: Date.now },
+  },
+  { timestamps: true },
+);
 
 commoditySchema.index({ category: 1 });
 
