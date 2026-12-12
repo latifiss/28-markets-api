@@ -1477,6 +1477,21 @@ governmentSpendingSchema.statics.findLatest = function() {
   return this.findOne().sort({ year: -1 });
 };
 
+// Country is explicit on every economic indicator. Existing Ghana datasets default to Ghana.
+gdpGrowthQuarterlySchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+gdpGrowthAnnualSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+governmentGDPValueSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+interestRateSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+inflationRateSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+unemploymentRateSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+balanceOfTradeSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+governmentDebtToGDPSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+governmentDebtValueSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+governmentBudgetValueSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+governmentRevenuesSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+fiscalExpenditureSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+governmentSpendingSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+
 const GDPGrowthQuarterly = mongoose.model<IGDPGrowthQuarterly, IGDPGrowthQuarterlyModel>('GDPGrowthQuarterly', gdpGrowthQuarterlySchema);
 const GDPGrowthAnnual = mongoose.model<IGDPGrowthAnnual, IGDPGrowthAnnualModel>('GDPGrowthAnnual', gdpGrowthAnnualSchema);
 const GovernmentGDPValue = mongoose.model<IGovernmentGDPValue, IGovernmentGDPValueModel>('GovernmentGDPValue', governmentGDPValueSchema);
