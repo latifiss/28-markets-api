@@ -6,6 +6,7 @@ jest.mock('../../lib/redis', () => ({
     get: async () => null,
     set: async () => 'OK',
     del: async () => 1,
+    incr: async () => 2,
     rPush: async () => 1,
   }),
 }));
