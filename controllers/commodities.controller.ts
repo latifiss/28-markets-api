@@ -208,7 +208,7 @@ export const updatePriceHistoryEntry = async (req: Request, res: Response): Prom
     const code = paramToString(req.params.code), { entryId } = req.params, { price, date } = req.body;
     const commodity = await Commodity.findOne({ code });
     if (!commodity) { res.status(404).json({ success: false, code: 404, message: 'Commodity not found' }); return; }
-    const entry: any = commodity.price_history.id(entryId);
+    const entry: any = commodity.price_history.find((item: any) => String(item._id) === entryId);
     if (!entry) { res.status(404).json({ success: false, code: 404, message: 'Price history entry not found', details: { entryId } }); return; }
     if (price !== undefined) { if (!numeric(price)) { res.status(400).json({ success: false, code: 400, message: 'Price must be a valid number' }); return; } entry.price = Number(price); }
     if (date) entry.date = new Date(date);
@@ -224,9 +224,10 @@ export const deletePriceHistoryEntry = async (req: Request, res: Response): Prom
   try {
     const code = paramToString(req.params.code), commodity = await Commodity.findOne({ code });
     if (!commodity) { res.status(404).json({ success: false, code: 404, message: 'Commodity not found' }); return; }
-    const entry: any = commodity.price_history.id(req.params.entryId);
+    const entryIndex = commodity.price_history.findIndex((item: any) => String(item._id) === req.params.entryId);
+    const entry: any = entryIndex >= 0 ? commodity.price_history[entryIndex] : null;
     if (!entry) { res.status(404).json({ success: false, code: 404, message: 'Price history entry not found' }); return; }
-    entry.deleteOne(); await commodity.save(); await invalidateCache(code);
+    commodity.price_history.splice(entryIndex, 1); await commodity.save(); await invalidateCache(code);
     res.status(200).json({ success: true, code: 200, message: 'Price history entry deleted successfully', data: { code, total_entries: commodity.price_history.length } });
   } catch (error: any) {
     console.error('Delete price history entry error:', error);
