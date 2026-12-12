@@ -9,6 +9,7 @@ import commodityRoutes from '../commodity.routes';
 import goldbodRoutes from '../goldbod.routes';
 import economicRoutes from '../economic.routes';
 import treasuryRoutes from '../treasury.routes';
+import bondsRoutes from '../bonds.routes';
 import stockRoutes from '../stocks.routes';
 import eventRoutes from '../event.routes';
 
@@ -27,6 +28,7 @@ router.get('/', (_req, res) => {
       '/api/v1/gold/prices',
       '/api/v1/economic-indicators',
       '/api/v1/treasury/bonds',
+      '/api/v1/bonds',
       '/api/v1/equities',
       '/api/v1/events',
     ],
@@ -43,6 +45,7 @@ router.use('/commodities', commodityRoutes);
 router.use('/gold/prices', goldbodRoutes);
 router.use('/economic-indicators', economicRoutes);
 router.use('/treasury/bonds', treasuryRoutes);
+router.use('/bonds', bondsRoutes);
 router.use('/equities', stockRoutes);
 router.use('/events', eventRoutes);
 
