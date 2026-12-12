@@ -40,6 +40,19 @@ const ensureBoolean = (value: any): boolean => {
   return str === 'true' || str === '1' || str === 'yes';
 };
 
+
+// Gainers and losers are projections of the canonical Crypto collection.
+// Returning Crypto documents keeps their payload identical to /cryptos.
+const cryptoMovementFilter = (direction: 'gainers' | 'losers'): any => ({
+  $or: [
+    { percentage_change: direction === 'gainers' ? { $gt: 0 } : { $lt: 0 } },
+    {
+      percentage_change: { $exists: false },
+      price_change_percentage_24h: direction === 'gainers' ? { $gt: 0 } : { $lt: 0 },
+    },
+  ],
+});
+
 const invalidateCryptoCache = async (symbol: string | null = null): Promise<void> => {
   await deleteCacheByPattern('crypto:*');
   await deleteCacheByPattern('coingainers:*');
@@ -1351,197 +1364,80 @@ export const createCoinLoser = async (
   }
 };
 
-export const getAllCoinLosers = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+export const getAllCoinLosers = async (req: Request, res: Response): Promise<void> => {
   try {
-    if ((req as any).rateLimit && (req as any).rateLimit.remaining === 0) {
-      res.status(429).json({
-        success: false,
-        code: 429,
-        message: 'Too many requests. Rate limit exceeded',
-        details: {
-          limit: (req as any).rateLimit.limit,
-          resetIn: (req as any).rateLimit.resetIn,
-        },
-      });
+    if ((req as any).rateLimit?.remaining === 0) {
+      res.status(429).json({ success: false, code: 429, message: 'Too many requests. Rate limit exceeded' });
       return;
     }
-
-    const page = ensureNumber(req.query.page, 1);
-    const limit = ensureNumber(req.query.limit, 100);
-    const sortBy = ensureString(req.query.sortBy) || 'percentage_change_24h';
-    const sortOrder = ensureString(req.query.sortOrder) || 'asc'; 
+    const page = Math.max(1, ensureNumber(req.query.page, 1));
+    const limit = Math.min(1000, Math.max(1, ensureNumber(req.query.limit, 100)));
+    const sortBy = ensureString(req.query.sortBy) || 'percentage_change';
+    const sortOrder = ensureString(req.query.sortOrder) || 'asc';
     const search = ensureString(req.query.search);
     const minPrice = ensureFloat(req.query.minPrice, 0);
     const maxPrice = ensureFloat(req.query.maxPrice, Infinity);
     const minChange = ensureFloat(req.query.minChange, -Infinity);
-    const maxChange = ensureFloat(req.query.maxChange, 0); 
-
-    const cacheKey = `coinlosers:all:${page}:${limit}:${sortBy}:${sortOrder}:${search}:${minPrice}:${maxPrice}:${minChange}:${maxChange}`;
+    const maxChange = ensureFloat(req.query.maxChange, 0);
+    const cacheKey = `coinlosers:all:v2:${page}:${limit}:${sortBy}:${sortOrder}:${search}:${minPrice}:${maxPrice}:${minChange}:${maxChange}`;
     const cached = await getCache(cacheKey);
-
     if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        ...cached,
-      });
+      res.status(200).json({ ...cached, fromCache: true });
       return;
     }
-
-    const query: any = {};
-
-    if (search) {
-      query.$or = [
-        { symbol: { $regex: search, $options: 'i' } },
-        { name: { $regex: search, $options: 'i' } },
-      ];
-    }
-
-    query.percentage_change_24h = { $lt: 0 };
-
-    if (minChange > -Infinity) {
-      query.percentage_change_24h.$gte = minChange;
-    }
-    if (maxChange < 0) {
-      query.percentage_change_24h.$lte = maxChange;
-    }
-
+    const query: any = cryptoMovementFilter('losers');
+    const clauses: any[] = [query];
+    if (search) clauses.push({ $or: [{ symbol: { $regex: search, $options: 'i' } }, { name: { $regex: search, $options: 'i' } }, { code: { $regex: search, $options: 'i' } }] });
     if (minPrice > 0 || maxPrice < Infinity) {
-      query.current_price = {};
-      if (minPrice > 0) query.current_price.$gte = minPrice;
-      if (maxPrice < Infinity) query.current_price.$lte = maxPrice;
+      const price: any = {};
+      if (minPrice > 0) price.$gte = minPrice;
+      if (maxPrice < Infinity) price.$lte = maxPrice;
+      clauses.push({ $or: [{ price }, { price: { $exists: false }, current_price: price }] });
     }
-
+    if (minChange > -Infinity || maxChange < 0) {
+      const change: any = {};
+      if (minChange > -Infinity) change.$gte = minChange;
+      if (maxChange < 0) change.$lte = maxChange;
+      clauses.push({ $or: [{ percentage_change: change }, { percentage_change: { $exists: false }, price_change_percentage_24h: change }] });
+    }
+    const filter = clauses.length === 1 ? query : { $and: clauses };
     const skip = (page - 1) * limit;
-    const total = await (CoinLosers as any).countDocuments(query);
-
-    const sort: any = {};
-    sort[sortBy] = sortOrder === 'desc' ? -1 : 1;
-
-    const coinLosers = await (CoinLosers as any)
-      .find(query)
-      .sort(sort)
-      .skip(skip)
-      .limit(limit)
-      .lean();
-
+    const [total, data] = await Promise.all([
+      Crypto.countDocuments(filter),
+      Crypto.find(filter).sort({ [sortBy]: sortOrder === 'desc' ? -1 : 1 }).skip(skip).limit(limit).lean(),
+    ]);
     const result = {
-      success: true,
-      code: 200,
-      fromCache: false,
-      data: coinLosers,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-        hasNext: skip + coinLosers.length < total,
-        hasPrev: page > 1,
-      },
-      filters: {
-        search,
-        sortBy,
-        sortOrder,
-        minPrice: minPrice > 0 ? minPrice : undefined,
-        maxPrice: maxPrice < Infinity ? maxPrice : undefined,
-        minChange: minChange > -Infinity ? minChange : undefined,
-        maxChange: maxChange < 0 ? maxChange : undefined,
-      },
+      success: true, code: 200, fromCache: false, data,
+      pagination: { page, limit, total, pages: Math.ceil(total / limit), hasNext: skip + data.length < total, hasPrev: page > 1 },
+      filters: { search, sortBy, sortOrder, minPrice: minPrice > 0 ? minPrice : undefined, maxPrice: maxPrice < Infinity ? maxPrice : undefined, minChange: minChange > -Infinity ? minChange : undefined, maxChange: maxChange < 0 ? maxChange : undefined },
     };
-
     await setCache(cacheKey, result, 180);
-
     res.status(200).json(result);
   } catch (error: any) {
     console.error('Get all CoinLosers error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching CoinLosers',
-      errorId: `COINLOSER-ERR-${Date.now()}`,
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching CoinLosers', errorId: `COINLOSER-ERR-${Date.now()}` });
   }
 };
 
-export const getCoinLoser = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+
+export const getCoinLoser = async (req: Request, res: Response): Promise<void> => {
   try {
-    const symbolParam = req.params.symbol;
-    const symbol = ensureString(symbolParam).toUpperCase();
-
-    if (!symbol) {
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Symbol parameter is required',
-      });
-      return;
-    }
-
-    if ((req as any).rateLimit && (req as any).rateLimit.remaining === 0) {
-      res.status(429).json({
-        success: false,
-        code: 429,
-        message: 'Too many requests. Rate limit exceeded',
-        details: {
-          limit: (req as any).rateLimit.limit,
-          resetIn: (req as any).rateLimit.resetIn,
-        },
-      });
-      return;
-    }
-
-    const cacheKey = `coinlosers:symbol:${symbol}`;
+    const symbol = ensureString(req.params.symbol).toUpperCase();
+    if (!symbol) { res.status(400).json({ success: false, code: 400, message: 'Symbol parameter is required' }); return; }
+    if ((req as any).rateLimit?.remaining === 0) { res.status(429).json({ success: false, code: 429, message: 'Too many requests. Rate limit exceeded' }); return; }
+    const cacheKey = `coinlosers:symbol:v2:${symbol}`;
     const cached = await getCache(cacheKey);
-
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
-
-    const coinLoser = await (CoinLosers as any).findOne({
-      symbol: symbol,
-    });
-
-    if (!coinLoser) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'CoinLoser not found',
-        details: { symbol },
-      });
-      return;
-    }
-
-    await setCache(cacheKey, coinLoser, 180);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      data: coinLoser,
-    });
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
+    const crypto = await Crypto.findOne({ symbol, ...cryptoMovementFilter('losers') });
+    if (!crypto) { res.status(404).json({ success: false, code: 404, message: 'CoinLoser not found', details: { symbol } }); return; }
+    await setCache(cacheKey, crypto, 180);
+    res.status(200).json({ success: true, code: 200, fromCache: false, data: crypto });
   } catch (error: any) {
     console.error('Get CoinLoser error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching CoinLoser',
-      errorId: `COINLOSER-ERR-${Date.now()}`,
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching CoinLoser', errorId: `COINLOSER-ERR-${Date.now()}` });
   }
 };
+
 
 export const updateCoinLoser = async (
   req: Request,
@@ -1893,62 +1789,22 @@ export const syncCoinLosers = async (
   }
 };
 
-export const getTopLosers = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+export const getTopLosers = async (req: Request, res: Response): Promise<void> => {
   try {
-    if ((req as any).rateLimit && (req as any).rateLimit.remaining === 0) {
-      res.status(429).json({
-        success: false,
-        code: 429,
-        message: 'Too many requests. Rate limit exceeded',
-        details: {
-          limit: (req as any).rateLimit.limit,
-          resetIn: (req as any).rateLimit.resetIn,
-        },
-      });
-      return;
-    }
-
-    const limit = ensureNumber(req.query.limit, 10);
-    const cacheKey = `coinlosers:top:${limit}`;
-
+    if ((req as any).rateLimit?.remaining === 0) { res.status(429).json({ success: false, code: 429, message: 'Too many requests. Rate limit exceeded' }); return; }
+    const limit = Math.min(1000, Math.max(1, ensureNumber(req.query.limit, 10)));
+    const cacheKey = `coinlosers:top:v2:${limit}`;
     const cached = await getCache(cacheKey);
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
-
-    const topLosers = await (CoinLosers as any)
-      .find()
-      .sort({ percentage_change_24h: 1 }) 
-      .limit(limit)
-      .lean();
-
-    await setCache(cacheKey, topLosers, 120);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      data: topLosers,
-    });
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
+    const data = await Crypto.find(cryptoMovementFilter('losers')).sort({ percentage_change: 1, price_change_percentage_24h: 1 }).limit(limit).lean();
+    await setCache(cacheKey, data, 120);
+    res.status(200).json({ success: true, code: 200, fromCache: false, data });
   } catch (error: any) {
     console.error('Get top losers error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching top losers',
-      errorId: `COINLOSER-ERR-${Date.now()}`,
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching top losers', errorId: `COINLOSER-ERR-${Date.now()}` });
   }
 };
+
 
 export const getComprehensiveData = async (
   req: Request,
@@ -2024,254 +1880,97 @@ export const getComprehensiveData = async (
   }
 };
 
-export const getAllCoinGainers = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+export const getAllCoinGainers = async (req: Request, res: Response): Promise<void> => {
   try {
-    if ((req as any).rateLimit && (req as any).rateLimit.remaining === 0) {
-      res.status(429).json({
-        success: false,
-        code: 429,
-        message: 'Too many requests. Rate limit exceeded',
-        details: {
-          limit: (req as any).rateLimit.limit,
-          resetIn: (req as any).rateLimit.resetIn,
-        },
-      });
+    if ((req as any).rateLimit?.remaining === 0) {
+      res.status(429).json({ success: false, code: 429, message: 'Too many requests. Rate limit exceeded' });
       return;
     }
-
-    const page = ensureNumber(req.query.page, 1);
-    const limit = ensureNumber(req.query.limit, 100);
-    const sortBy = ensureString(req.query.sortBy) || 'percentage_change_24h';
+    const page = Math.max(1, ensureNumber(req.query.page, 1));
+    const limit = Math.min(1000, Math.max(1, ensureNumber(req.query.limit, 100)));
+    const sortBy = ensureString(req.query.sortBy) || 'percentage_change';
     const sortOrder = ensureString(req.query.sortOrder) || 'desc';
     const search = ensureString(req.query.search);
     const minPrice = ensureFloat(req.query.minPrice, 0);
     const maxPrice = ensureFloat(req.query.maxPrice, Infinity);
     const minChange = ensureFloat(req.query.minChange, 0);
     const maxChange = ensureFloat(req.query.maxChange, Infinity);
-
-    const cacheKey = `coingainers:all:${page}:${limit}:${sortBy}:${sortOrder}:${search}:${minPrice}:${maxPrice}:${minChange}:${maxChange}`;
+    const cacheKey = `coingainers:all:v2:${page}:${limit}:${sortBy}:${sortOrder}:${search}:${minPrice}:${maxPrice}:${minChange}:${maxChange}`;
     const cached = await getCache(cacheKey);
-
     if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        ...cached,
-      });
+      res.status(200).json({ ...cached, fromCache: true });
       return;
     }
-
-    const query: any = {};
-
-    if (search) {
-      query.$or = [
-        { symbol: { $regex: search, $options: 'i' } },
-        { name: { $regex: search, $options: 'i' } },
-      ];
-    }
-
-    query.percentage_change_24h = { $gt: 0 };
-
-    if (minChange > 0) {
-      query.percentage_change_24h.$gte = minChange;
-    }
-    if (maxChange < Infinity) {
-      query.percentage_change_24h.$lte = maxChange;
-    }
-
+    const query: any = cryptoMovementFilter('gainers');
+    const clauses: any[] = [query];
+    if (search) clauses.push({ $or: [{ symbol: { $regex: search, $options: 'i' } }, { name: { $regex: search, $options: 'i' } }, { code: { $regex: search, $options: 'i' } }] });
     if (minPrice > 0 || maxPrice < Infinity) {
-      query.current_price = {};
-      if (minPrice > 0) query.current_price.$gte = minPrice;
-      if (maxPrice < Infinity) query.current_price.$lte = maxPrice;
+      const price: any = {};
+      if (minPrice > 0) price.$gte = minPrice;
+      if (maxPrice < Infinity) price.$lte = maxPrice;
+      clauses.push({ $or: [{ price }, { price: { $exists: false }, current_price: price }] });
     }
-
+    if (minChange > 0 || maxChange < Infinity) {
+      const change: any = {};
+      if (minChange > 0) change.$gte = minChange;
+      if (maxChange < Infinity) change.$lte = maxChange;
+      clauses.push({ $or: [{ percentage_change: change }, { percentage_change: { $exists: false }, price_change_percentage_24h: change }] });
+    }
+    const filter = clauses.length === 1 ? query : { $and: clauses };
     const skip = (page - 1) * limit;
-    const total = await (CoinGainers as any).countDocuments(query);
-
-    const sort: any = {};
-    sort[sortBy] = sortOrder === 'desc' ? -1 : 1;
-
-    const coinGainers = await (CoinGainers as any)
-      .find(query)
-      .sort(sort)
-      .skip(skip)
-      .limit(limit)
-      .lean();
-
+    const [total, data] = await Promise.all([
+      Crypto.countDocuments(filter),
+      Crypto.find(filter).sort({ [sortBy]: sortOrder === 'desc' ? -1 : 1 }).skip(skip).limit(limit).lean(),
+    ]);
     const result = {
-      success: true,
-      code: 200,
-      fromCache: false,
-      data: coinGainers,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-        hasNext: skip + coinGainers.length < total,
-        hasPrev: page > 1,
-      },
-      filters: {
-        search,
-        sortBy,
-        sortOrder,
-        minPrice: minPrice > 0 ? minPrice : undefined,
-        maxPrice: maxPrice < Infinity ? maxPrice : undefined,
-        minChange: minChange > 0 ? minChange : undefined,
-        maxChange: maxChange < Infinity ? maxChange : undefined,
-      },
+      success: true, code: 200, fromCache: false, data,
+      pagination: { page, limit, total, pages: Math.ceil(total / limit), hasNext: skip + data.length < total, hasPrev: page > 1 },
+      filters: { search, sortBy, sortOrder, minPrice: minPrice > 0 ? minPrice : undefined, maxPrice: maxPrice < Infinity ? maxPrice : undefined, minChange: minChange > 0 ? minChange : undefined, maxChange: maxChange < Infinity ? maxChange : undefined },
     };
-
     await setCache(cacheKey, result, 180);
-
     res.status(200).json(result);
   } catch (error: any) {
     console.error('Get all CoinGainers error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching CoinGainers',
-      errorId: `COINGAINER-ERR-${Date.now()}`,
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching CoinGainers', errorId: `COINGAINER-ERR-${Date.now()}` });
   }
 };
 
-export const getCoinGainer = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+
+export const getCoinGainer = async (req: Request, res: Response): Promise<void> => {
   try {
-    const symbolParam = req.params.symbol;
-    const symbol = ensureString(symbolParam).toUpperCase();
-
-    if (!symbol) {
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Symbol parameter is required',
-      });
-      return;
-    }
-
-    if ((req as any).rateLimit && (req as any).rateLimit.remaining === 0) {
-      res.status(429).json({
-        success: false,
-        code: 429,
-        message: 'Too many requests. Rate limit exceeded',
-        details: {
-          limit: (req as any).rateLimit.limit,
-          resetIn: (req as any).rateLimit.resetIn,
-        },
-      });
-      return;
-    }
-
-    const cacheKey = `coingainers:symbol:${symbol}`;
+    const symbol = ensureString(req.params.symbol).toUpperCase();
+    if (!symbol) { res.status(400).json({ success: false, code: 400, message: 'Symbol parameter is required' }); return; }
+    if ((req as any).rateLimit?.remaining === 0) { res.status(429).json({ success: false, code: 429, message: 'Too many requests. Rate limit exceeded' }); return; }
+    const cacheKey = `coingainers:symbol:v2:${symbol}`;
     const cached = await getCache(cacheKey);
-
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
-
-    const coinGainer = await (CoinGainers as any).findOne({
-      symbol: symbol,
-    });
-
-    if (!coinGainer) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'CoinGainer not found',
-        details: { symbol },
-      });
-      return;
-    }
-
-    await setCache(cacheKey, coinGainer, 180);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      data: coinGainer,
-    });
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
+    const crypto = await Crypto.findOne({ symbol, ...cryptoMovementFilter('gainers') });
+    if (!crypto) { res.status(404).json({ success: false, code: 404, message: 'CoinGainer not found', details: { symbol } }); return; }
+    await setCache(cacheKey, crypto, 180);
+    res.status(200).json({ success: true, code: 200, fromCache: false, data: crypto });
   } catch (error: any) {
     console.error('Get CoinGainer error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching CoinGainer',
-      errorId: `COINGAINER-ERR-${Date.now()}`,
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching CoinGainer', errorId: `COINGAINER-ERR-${Date.now()}` });
   }
 };
 
-export const getTopGainers = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+
+export const getTopGainers = async (req: Request, res: Response): Promise<void> => {
   try {
-    if ((req as any).rateLimit && (req as any).rateLimit.remaining === 0) {
-      res.status(429).json({
-        success: false,
-        code: 429,
-        message: 'Too many requests. Rate limit exceeded',
-        details: {
-          limit: (req as any).rateLimit.limit,
-          resetIn: (req as any).rateLimit.resetIn,
-        },
-      });
-      return;
-    }
-
-    const limit = ensureNumber(req.query.limit, 10);
-    const cacheKey = `coingainers:top:${limit}`;
-
+    if ((req as any).rateLimit?.remaining === 0) { res.status(429).json({ success: false, code: 429, message: 'Too many requests. Rate limit exceeded' }); return; }
+    const limit = Math.min(1000, Math.max(1, ensureNumber(req.query.limit, 10)));
+    const cacheKey = `coingainers:top:v2:${limit}`;
     const cached = await getCache(cacheKey);
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
-
-    const topGainers = await (CoinGainers as any)
-      .find()
-      .sort({ percentage_change_24h: -1 })
-      .limit(limit)
-      .lean();
-
-    await setCache(cacheKey, topGainers, 120);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      data: topGainers,
-    });
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
+    const data = await Crypto.find(cryptoMovementFilter('gainers')).sort({ percentage_change: -1, price_change_percentage_24h: -1 }).limit(limit).lean();
+    await setCache(cacheKey, data, 120);
+    res.status(200).json({ success: true, code: 200, fromCache: false, data });
   } catch (error: any) {
     console.error('Get top gainers error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching top gainers',
-      errorId: `COINGAINER-ERR-${Date.now()}`,
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching top gainers', errorId: `COINGAINER-ERR-${Date.now()}` });
   }
 };
+
 
 export const bulkUpdateCoinGainers = async (
   req: Request,
