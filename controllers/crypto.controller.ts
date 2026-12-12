@@ -354,13 +354,14 @@ export const getAllCryptos = async (
         { symbol: { $regex: search, $options: 'i' } },
         { name: { $regex: search, $options: 'i' } },
         { id: { $regex: search, $options: 'i' } },
+        { code: { $regex: search, $options: 'i' } },
       ];
     }
 
     if (minPrice > 0 || maxPrice < Infinity) {
-      query.current_price = {};
-      if (minPrice > 0) query.current_price.$gte = minPrice;
-      if (maxPrice < Infinity) query.current_price.$lte = maxPrice;
+      query.price = {};
+      if (minPrice > 0) query.price.$gte = minPrice;
+      if (maxPrice < Infinity) query.price.$lte = maxPrice;
     }
 
     if (minMarketCap > 0 || maxMarketCap < Infinity) {
@@ -426,7 +427,7 @@ export const getCryptoBySymbol = async (
 ): Promise<void> => {
   try {
     const symbolParam = req.params.symbol;
-    const symbol = ensureString(symbolParam).toLowerCase();
+    const symbol = ensureString(symbolParam).toUpperCase();
 
     if (!symbol) {
       res.status(400).json({
@@ -463,9 +464,7 @@ export const getCryptoBySymbol = async (
       return;
     }
 
-    const crypto = await (Crypto as any).findOne({
-      symbol: symbol,
-    });
+    const crypto = await Crypto.findOne({ $or: [{ symbol }, { code: symbol.toLowerCase() }] });
 
     if (!crypto) {
       res.status(404).json({
