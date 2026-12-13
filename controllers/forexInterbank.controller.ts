@@ -106,11 +106,11 @@ export const createInterbankPair = async (req: Request, res: Response): Promise<
       from_code,
       to_currency,
       to_code,
-      current_buying_price,
+      buying_price,
       buying_percentage_change,
-      current_selling_price,
+      selling_price,
       selling_percentage_change,
-      current_midrate_price,
+      midrate_price,
       midrate_percentage_change,
     } = req.body;
 
@@ -142,12 +142,12 @@ export const createInterbankPair = async (req: Request, res: Response): Promise<
       'from_code',
       'to_currency',
       'to_code',
-      'current_buying_price',
-      'current_selling_price',
-      'current_midrate_price',
+      'buying_price',
+      'selling_price',
+      'midrate_price',
     ];
 
-    const missingFields = requiredFields.filter((field) => !req.body[field]);
+    const missingFields = requiredFields.filter((field) => req.body[field] === undefined || req.body[field] === null || req.body[field] === '');
     if (missingFields.length > 0) {
       res.status(400).json({
         success: false,
@@ -167,11 +167,11 @@ export const createInterbankPair = async (req: Request, res: Response): Promise<
       from_code: from_code.toUpperCase(),
       to_currency,
       to_code: to_code.toUpperCase(),
-      current_buying_price,
+      buying_price,
       buying_percentage_change: buying_percentage_change || 0,
-      current_selling_price,
+      selling_price,
       selling_percentage_change: selling_percentage_change || 0,
-      current_midrate_price,
+      midrate_price,
       midrate_percentage_change: midrate_percentage_change || 0,
       last_updated: new Date(),
     });
@@ -182,9 +182,9 @@ export const createInterbankPair = async (req: Request, res: Response): Promise<
       bank_code: bankCode,
       history: [{
         date: new Date(),
-        buying_price: current_buying_price,
-        selling_price: current_selling_price,
-        midrate_price: current_midrate_price,
+        buying_price: buying_price,
+        selling_price: selling_price,
+        midrate_price: midrate_price,
       }],
     });
 
@@ -297,18 +297,18 @@ export const updateInterbankPair = async (req: Request, res: Response): Promise<
     }
 
     const oldPrices = {
-      buying: pair.current_buying_price,
-      selling: pair.current_selling_price,
-      midrate: pair.current_midrate_price,
+      buying: pair.buying_price,
+      selling: pair.selling_price,
+      midrate: pair.midrate_price,
     };
 
     if (
-      updateData.current_buying_price &&
-      updateData.current_buying_price !== pair.current_buying_price
+      updateData.buying_price &&
+      updateData.buying_price !== pair.buying_price
     ) {
       const buyingPercentageChange =
-        ((updateData.current_buying_price - pair.current_buying_price) /
-          pair.current_buying_price) *
+        ((updateData.buying_price - pair.buying_price) /
+          pair.buying_price) *
         100;
       updateData.buying_percentage_change = parseFloat(
         buyingPercentageChange.toFixed(4),
@@ -316,12 +316,12 @@ export const updateInterbankPair = async (req: Request, res: Response): Promise<
     }
 
     if (
-      updateData.current_selling_price &&
-      updateData.current_selling_price !== pair.current_selling_price
+      updateData.selling_price &&
+      updateData.selling_price !== pair.selling_price
     ) {
       const sellingPercentageChange =
-        ((updateData.current_selling_price - pair.current_selling_price) /
-          pair.current_selling_price) *
+        ((updateData.selling_price - pair.selling_price) /
+          pair.selling_price) *
         100;
       updateData.selling_percentage_change = parseFloat(
         sellingPercentageChange.toFixed(4),
@@ -329,12 +329,12 @@ export const updateInterbankPair = async (req: Request, res: Response): Promise<
     }
 
     if (
-      updateData.current_midrate_price &&
-      updateData.current_midrate_price !== pair.current_midrate_price
+      updateData.midrate_price &&
+      updateData.midrate_price !== pair.midrate_price
     ) {
       const midratePercentageChange =
-        ((updateData.current_midrate_price - pair.current_midrate_price) /
-          pair.current_midrate_price) *
+        ((updateData.midrate_price - pair.midrate_price) /
+          pair.midrate_price) *
         100;
       updateData.midrate_percentage_change = parseFloat(
         midratePercentageChange.toFixed(4),
@@ -360,9 +360,9 @@ export const updateInterbankPair = async (req: Request, res: Response): Promise<
     }
 
     if (
-      (updateData.current_buying_price && updateData.current_buying_price !== oldPrices.buying) ||
-      (updateData.current_selling_price && updateData.current_selling_price !== oldPrices.selling) ||
-      (updateData.current_midrate_price && updateData.current_midrate_price !== oldPrices.midrate)
+      (updateData.buying_price !== undefined && updateData.buying_price !== oldPrices.buying) ||
+      (updateData.selling_price !== undefined && updateData.selling_price !== oldPrices.selling) ||
+      (updateData.midrate_price !== undefined && updateData.midrate_price !== oldPrices.midrate)
     ) {
       await PriceHistory.findOneAndUpdate(
         { bank_code: updatedPair.bankCode },
@@ -371,9 +371,9 @@ export const updateInterbankPair = async (req: Request, res: Response): Promise<
             history: {
               $each: [{
                 date: new Date(),
-                buying_price: updatedPair.current_buying_price,
-                selling_price: updatedPair.current_selling_price,
-                midrate_price: updatedPair.current_midrate_price,
+                buying_price: updatedPair.buying_price,
+                selling_price: updatedPair.selling_price,
+                midrate_price: updatedPair.midrate_price,
               }],
               $position: 0,
             },
@@ -619,7 +619,8 @@ export const getInterbankPairHistory = async (
       return;
     }
 
-    const cacheKey = `forexinterbank:pricehistory:${pair.bankCode}`;
+    const { limit = 100, days } = req.query;
+    const cacheKey = `forexinterbank:pricehistory:${pair.bankCode}:${days || 'all'}:${limit}`;
     const cached = await getCache(cacheKey);
     if (cached) {
       res.status(200).json({
@@ -631,7 +632,6 @@ export const getInterbankPairHistory = async (
       return;
     }
 
-    const { limit = 100, days } = req.query;
     
     let query: any = { bank_code: pair.bankCode };
     
@@ -776,9 +776,9 @@ export const getInterbankPairHistoryByPeriod = async (
       from_code: pair.from_code,
       to_currency: pair.to_currency,
       to_code: pair.to_code,
-      current_buying_price: pair.current_buying_price,
-      current_selling_price: pair.current_selling_price,
-      current_midrate_price: pair.current_midrate_price,
+      buying_price: pair.buying_price,
+      selling_price: pair.selling_price,
+      midrate_price: pair.midrate_price,
       buying_percentage_change: pair.buying_percentage_change,
       selling_percentage_change: pair.selling_percentage_change,
       midrate_percentage_change: pair.midrate_percentage_change,
@@ -827,7 +827,7 @@ export const addPriceHistory = async (
 
     const { date, buying_price, selling_price, midrate_price } = req.body;
 
-    if (!buying_price || !selling_price || !midrate_price) {
+    if ([buying_price, selling_price, midrate_price].some((value) => value === undefined || value === null || value === '' || !Number.isFinite(Number(value)))) {
       res.status(400).json({
         success: false,
         code: 400,
@@ -870,7 +870,7 @@ export const addPriceHistory = async (
       { upsert: true, new: true }
     );
 
-    const MAX_HISTORY_ENTRIES = 1000;
+    const MAX_HISTORY_ENTRIES = 5000;
     if (priceHistory.history.length > MAX_HISTORY_ENTRIES) {
       priceHistory.history = priceHistory.history.slice(0, MAX_HISTORY_ENTRIES);
       await priceHistory.save();
@@ -985,9 +985,9 @@ export const updatePrices = async (
     }
 
     const {
-      current_buying_price,
-      current_selling_price,
-      current_midrate_price,
+      buying_price,
+      selling_price,
+      midrate_price,
     } = req.body;
 
     const pair = await ForexInterbank.findById(id);
@@ -1009,57 +1009,60 @@ export const updatePrices = async (
 
     const priceHistoryEntry: any = {
       date: new Date(),
+      buying_price: pair.buying_price,
+      selling_price: pair.selling_price,
+      midrate_price: pair.midrate_price,
     };
 
     if (
-      current_buying_price !== undefined &&
-      current_buying_price !== pair.current_buying_price
+      buying_price !== undefined &&
+      buying_price !== pair.buying_price
     ) {
       const buyingPercentageChange =
-        ((current_buying_price - pair.current_buying_price) /
-          pair.current_buying_price) *
+        ((buying_price - pair.buying_price) /
+          pair.buying_price) *
         100;
-      updateOperations.$set.current_buying_price = current_buying_price;
+      updateOperations.$set.buying_price = buying_price;
       updateOperations.$set.buying_percentage_change = parseFloat(
         buyingPercentageChange.toFixed(4),
       );
-      priceHistoryEntry.buying_price = current_buying_price;
+      priceHistoryEntry.buying_price = buying_price;
     } else {
-      priceHistoryEntry.buying_price = pair.current_buying_price;
+      priceHistoryEntry.buying_price = pair.buying_price;
     }
 
     if (
-      current_selling_price !== undefined &&
-      current_selling_price !== pair.current_selling_price
+      selling_price !== undefined &&
+      selling_price !== pair.selling_price
     ) {
       const sellingPercentageChange =
-        ((current_selling_price - pair.current_selling_price) /
-          pair.current_selling_price) *
+        ((selling_price - pair.selling_price) /
+          pair.selling_price) *
         100;
-      updateOperations.$set.current_selling_price = current_selling_price;
+      updateOperations.$set.selling_price = selling_price;
       updateOperations.$set.selling_percentage_change = parseFloat(
         sellingPercentageChange.toFixed(4),
       );
-      priceHistoryEntry.selling_price = current_selling_price;
+      priceHistoryEntry.selling_price = selling_price;
     } else {
-      priceHistoryEntry.selling_price = pair.current_selling_price;
+      priceHistoryEntry.selling_price = pair.selling_price;
     }
 
     if (
-      current_midrate_price !== undefined &&
-      current_midrate_price !== pair.current_midrate_price
+      midrate_price !== undefined &&
+      midrate_price !== pair.midrate_price
     ) {
       const midratePercentageChange =
-        ((current_midrate_price - pair.current_midrate_price) /
-          pair.current_midrate_price) *
+        ((midrate_price - pair.midrate_price) /
+          pair.midrate_price) *
         100;
-      updateOperations.$set.current_midrate_price = current_midrate_price;
+      updateOperations.$set.midrate_price = midrate_price;
       updateOperations.$set.midrate_percentage_change = parseFloat(
         midratePercentageChange.toFixed(4),
       );
-      priceHistoryEntry.midrate_price = current_midrate_price;
+      priceHistoryEntry.midrate_price = midrate_price;
     } else {
-      priceHistoryEntry.midrate_price = pair.current_midrate_price;
+      priceHistoryEntry.midrate_price = pair.midrate_price;
     }
 
     const updatedPair = await ForexInterbank.findByIdAndUpdate(
@@ -1078,18 +1081,21 @@ export const updatePrices = async (
       return;
     }
 
-    await PriceHistory.findOneAndUpdate(
-      { bank_code: updatedPair.bankCode },
-      {
-        $push: {
-          history: {
-            $each: [priceHistoryEntry],
-            $position: 0,
-          },
-        },
-      },
-      { upsert: true }
-    );
+    const hasPriceChanged =
+      buying_price !== undefined && buying_price !== pair.buying_price ||
+      selling_price !== undefined && selling_price !== pair.selling_price ||
+      midrate_price !== undefined && midrate_price !== pair.midrate_price;
+
+    if (hasPriceChanged) {
+      priceHistoryEntry.buying_price = updatedPair.buying_price;
+      priceHistoryEntry.selling_price = updatedPair.selling_price;
+      priceHistoryEntry.midrate_price = updatedPair.midrate_price;
+      await PriceHistory.findOneAndUpdate(
+        { bank_code: updatedPair.bankCode },
+        { $push: { history: { $each: [priceHistoryEntry], $position: 0 } } },
+        { upsert: true }
+      );
+    }
 
     await invalidateCache(updatedPair.code, id, updatedPair.bankCode);
     publishForexInterbankUpdate({ id, code: updatedPair.code, bankCode: updatedPair.bankCode }, updatedPair);
@@ -1210,7 +1216,7 @@ export const getLatestPriceHistory = async (
       return;
     }
 
-    const pair = await ForexInterbank.findOne({ bankCode }).select('bankName code name from_currency from_code to_currency to_code current_buying_price current_selling_price current_midrate_price buying_percentage_change selling_percentage_change midrate_percentage_change');
+    const pair = await ForexInterbank.findOne({ bankCode }).select('bankName code name from_currency from_code to_currency to_code buying_price selling_price midrate_price buying_percentage_change selling_percentage_change midrate_percentage_change');
 
     const result = {
       bankCode,
@@ -1221,9 +1227,9 @@ export const getLatestPriceHistory = async (
       from_code: pair?.from_code,
       to_currency: pair?.to_currency,
       to_code: pair?.to_code,
-      current_buying_price: pair?.current_buying_price,
-      current_selling_price: pair?.current_selling_price,
-      current_midrate_price: pair?.current_midrate_price,
+      buying_price: pair?.buying_price,
+      selling_price: pair?.selling_price,
+      midrate_price: pair?.midrate_price,
       buying_percentage_change: pair?.buying_percentage_change,
       selling_percentage_change: pair?.selling_percentage_change,
       midrate_percentage_change: pair?.midrate_percentage_change,
