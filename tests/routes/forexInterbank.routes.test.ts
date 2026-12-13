@@ -26,11 +26,11 @@ describe('Forex interbank routes', () => {
       from_code: 'USD',
       to_currency: 'Ghana Cedi',
       to_code: 'GHS',
-      current_buying_price: 10,
+      buying_price: 10,
       buying_percentage_change: 0,
-      current_selling_price: 11,
+      selling_price: 11,
       selling_percentage_change: 0,
-      current_midrate_price: 10.5,
+      midrate_price: 10.5,
       midrate_percentage_change: 0,
       last_updated: new Date(),
     });
@@ -48,14 +48,14 @@ describe('Forex interbank routes', () => {
       .put(`/api/v1/forex/interbank-pairs/${pair._id}/prices`)
       .set('Authorization', `Bearer ${token}`)
       .send({
-        current_buying_price: 10.1,
-        current_selling_price: 11.1,
-        current_midrate_price: 10.6,
+        buying_price: 10.1,
+        selling_price: 11.1,
+        midrate_price: 10.6,
       })
       .expect(200);
 
     expect(response.body?.success).toBe(true);
     expect(response.body?.data?.bankCode).toBe('TB');
-    expect(response.body?.data?.current_midrate_price).toBe(10.6);
+    expect(response.body?.data?.midrate_price).toBe(10.6);
   });
 });
