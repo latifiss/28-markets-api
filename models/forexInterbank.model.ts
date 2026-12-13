@@ -60,11 +60,11 @@ export interface IForexInterbank extends Document {
   from_code: string;
   to_currency: string;
   to_code: string;
-  current_buying_price: number;
+  buying_price: number;
   buying_percentage_change?: number;
-  current_selling_price: number;
+  selling_price: number;
   selling_percentage_change?: number;
-  current_midrate_price: number;
+  midrate_price: number;
   midrate_percentage_change?: number;
   last_updated: Date;
   createdAt: Date;
@@ -81,11 +81,11 @@ const forexInterbankSchema = new Schema<IForexInterbank>(
     from_code: { type: String, required: true, uppercase: true, minlength: 3, maxlength: 3 },
     to_currency: { type: String, required: true },
     to_code: { type: String, required: true, uppercase: true, minlength: 3, maxlength: 3 },
-    current_buying_price: { type: Number, required: true },
+    buying_price: { type: Number, required: true },
     buying_percentage_change: { type: Number },
-    current_selling_price: { type: Number, required: true },
+    selling_price: { type: Number, required: true },
     selling_percentage_change: { type: Number },
-    current_midrate_price: { type: Number, required: true },
+    midrate_price: { type: Number, required: true },
     midrate_percentage_change: { type: Number },
     last_updated: { type: Date, default: Date.now },
   },
