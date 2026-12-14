@@ -28,6 +28,7 @@ router.get('/', (_req, res) => {
       '/api/v1/commodities',
       '/api/v1/gold/prices',
       '/api/v1/economic-indicators',
+      '/api/v1/economic-data',
       '/api/v1/economy',
       '/api/v1/treasury/bonds',
       '/api/v1/bonds',
@@ -46,6 +47,8 @@ router.use('/forex/interbank-pairs', forexInterbankRoutes);
 router.use('/commodities', commodityRoutes);
 router.use('/gold/prices', goldbodRoutes);
 router.use('/economic-indicators', economicRoutes);
+router.use('/economic-data', economicDataRoutes);
+// Legacy alias retained for existing clients.
 router.use('/economy', economicDataRoutes);
 router.use('/treasury/bonds', treasuryRoutes);
 router.use('/bonds', bondsRoutes);
