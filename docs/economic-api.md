@@ -1,29 +1,61 @@
 # Economic Data API
 
-Base URL: `/api/v1/economy`
+The Economic Data API stores observations from Ghanaian institutions and markets across seven sectors. It supports both headline numeric values and structured measurements such as price ladders, trade flows, tonnage, rates and operational statistics.
 
-The API stores Ghana-focused observations across seven sectors. Country defaults to `Ghana` when omitted. Values are deliberately flexible because the source feeds contain prices, percentages, tonnage, trade flows, rates, operational counts and nested breakdowns.
+## Base URL
+
+`/api/v1/economic-data`
+
+All endpoints require an API key or bearer JWT.
 
 ## Endpoints
 
-| Method | Path | Purpose |
+| Method | Endpoint | Description |
 | --- | --- | --- |
-| GET | `/catalog` | Sector and metric catalog |
-| POST | `/records` | Create one observation |
-| POST | `/records/bulk` | Import 1–1,000 observations |
-| GET | `/records` | Filter and paginate observations |
-| GET | `/records/latest` | Latest observation per institution/metric |
-| GET | `/records/:id` | Fetch one observation |
-| PATCH | `/records/:id` | Update an observation |
-| DELETE | `/records/:id` | Delete an observation |
+| GET | `/catalog` | List supported sectors and tracked metrics |
+| POST | `/observations` | Create one observation |
+| POST | `/observations/bulk` | Import 1–1,000 observations |
+| GET | `/observations` | Search and paginate observations |
+| GET | `/observations/latest` | Get the latest observation for each metric |
+| GET | `/observations/:id` | Get one observation |
+| PATCH | `/observations/:id` | Update an observation |
+| DELETE | `/observations/:id` | Delete an observation |
 
-### Query parameters
+## Query parameters
 
-`GET /records` supports `country`, `sector`, `institution`, `metric`, `period`, `location`, `grade`, `from`, `to`, `page`, `limit`, `sortBy` and `sortOrder`.
+### List observations
 
-`GET /records/latest` supports `country` and optional `sector`.
+`GET /observations`
 
-### Example: GoldBod price observation
+| Parameter | Description |
+| --- | --- |
+| `country` | Country name; defaults to `Ghana` |
+| `sector` | One of the supported sector slugs |
+| `institution` | Institution or data provider |
+| `metric` | Metric name |
+| `period` | Source reporting period |
+| `location` | Market, region, port or other location |
+| `grade` | Commodity or product grade |
+| `from` | Inclusive observation timestamp (ISO 8601) |
+| `to` | Inclusive observation timestamp (ISO 8601) |
+| `page` | Page number; defaults to `1` |
+| `limit` | Page size; defaults to `50`, maximum `500` |
+| `sortBy` | `observed_at`, `createdAt`, `metric` or `institution` |
+| `sortOrder` | `asc` or `desc`; defaults to `desc` |
+
+Example:
+
+`GET /observations?country=Ghana&sector=minerals-precious-metals&institution=GoldBod&from=2026-12-01T00:00:00.000Z&page=1&limit=50`
+
+### Latest observations
+
+`GET /observations/latest`
+
+Supports `country` and optional `sector`. The response contains the latest observation grouped by sector, metric and institution.
+
+## Create an observation
+
+Example: GoldBod approved purchase price.
 
 ```json
 {
@@ -51,48 +83,34 @@ The API stores Ghana-focused observations across seven sectors. Country defaults
 }
 ```
 
-### Example: foodstuff market survey
+## Observation fields
 
-```json
-{
-  "sector": "agriculture-cash-crops",
-  "institution": "Open Markets and Inputs",
-  "metric": "Wholesale foodstuff survey",
-  "indicator": "tomato_crate_price",
-  "value": 850,
-  "unit": "GHS/crate",
-  "currency": "GHS",
-  "location": "Techiman",
-  "period": "2026-W50",
-  "frequency": "weekly",
-  "values": {
-    "tomato_crate_price": 850,
-    "maize_100kg_bag": 1200,
-    "beans_100kg_bag": 1800,
-    "yam_100_tubers": 950
-  }
-}
-```
+- `country`: Country the observation describes. Defaults to `Ghana`.
+- `sector`: Required sector slug from the catalog.
+- `institution`: Required publishing institution or data provider.
+- `metric`: Required human-readable metric name.
+- `indicator`: Required machine-friendly indicator identifier.
+- `value`: Optional primary numeric value.
+- `values`: Optional object for related values, breakdowns and measurements.
+- `unit` and `currency`: Units for interpreting numeric values. Not every value is denominated in GHS.
+- `observed_at`: Time the measurement applies to, not ingestion time.
+- `period` and `frequency`: Reporting period and update frequency.
+- `location` and `grade`: Market/location and commodity grade, when relevant.
+- `source` and `source_url`: Provenance.
+- `notes` and `metadata`: Additional context and source-specific dimensions.
 
-### Observation design
-
-- `value` is the primary numeric value when a metric has one headline value.
-- `values` stores related measurements, components, price ladders, currency exposures or breakdowns.
-- `unit` and `currency` make values interpretable; do not assume every metric is denominated in GHS.
-- `observed_at` is the date/time the source measurement applies to, not necessarily the ingestion time.
-- `period`, `frequency`, `location`, `grade`, `source` and `source_url` retain source context.
-- `metadata` is reserved for source-specific dimensions that do not warrant first-class fields.
-
-## Sectors covered
+## Supported sectors
 
 - `minerals-precious-metals`: GoldBod pricing, buyer spreads, assay/purity, ASM/export allocations, diamonds, lithium, bauxite and manganese.
 - `agriculture-cash-crops`: COCOBOD producer prices and port arrivals, GCX bids/asks and warehouse receipts, foodstuff prices, fertilizer and inputs.
 - `energy-utilities`: NPA price floors and levies, BDC/OMC wholesale and pump prices, GRIDCo generation, load and curtailment.
 - `fixed-income-fx-banking`: GFIM bonds/bills, repo and commercial paper, interbank/street FX, bank treasury rates.
-- `ports-trade-payments`: GPHA/ICUMS vessel, dwell and TEU data, customs HS-code trade flows, GhIPSS and mobile-money activity.
+- `ports-trade-payments`: GPHA/ICUMS vessel, dwell and TEU data, customs trade flows, GhIPSS and mobile-money activity.
 - `macroeconomic-inflation`: GSS GDP, CPI and PPI; BoG CIEA, sentiment and core inflation.
-- `monetary-fiscal-external`: BoG MPR/GRR/money supply/banking health; MoF debt/revenue/expenditure; reserves, remittances and FDI.
+- `monetary-fiscal-external`: BoG policy/money supply/banking health; MoF debt/revenue/expenditure; reserves, remittances and FDI.
 
-## Existing indicator API
+## Backwards compatibility
 
-The existing routes remain available under `/api/v1/economic-indicators`. Their models now include `country`, defaulting to `Ghana` for newly created records. The new `/api/v1/economy` resource is the extensible observation API for the additional sector feeds.
+The original `/api/v1/economy/records` endpoints remain available as aliases. New integrations should use `/api/v1/economic-data/observations`.
+
+The separate legacy indicator collection remains under `/api/v1/economic-indicators`.
