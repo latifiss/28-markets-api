@@ -117,6 +117,8 @@ export function createApp() {
     '/api/v1/commodities',
     '/api/v1/gold',
     '/api/v1/economic-indicators',
+    '/api/v1/economic-data',
+    '/api/v1/economy',
     '/api/v1/treasury',
     '/api/v1/equities',
     '/api/v1/events',
