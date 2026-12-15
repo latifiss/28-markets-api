@@ -81,6 +81,12 @@ import {
   bulkUpdateIndicators,
 } from '../controllers/economic.controller';
 import { setCache, getCache } from '../lib/cache';
+import {
+  getEconomicCatalog, createEconomicObservation, bulkCreateEconomicObservations,
+  listEconomicObservations, getLatestEconomicObservations, getEconomicObservation,
+  updateEconomicObservation, deleteEconomicObservation,
+} from '../controllers/economic.controller';
+
 
 const router = express.Router();
 
@@ -350,5 +356,25 @@ router.get('/indicators/latest-all', async (req: Request, res: Response) => {
     });
   }
 });
+
+
+ // Economic observations resource.
+router.get('/catalog', getEconomicCatalog);
+router.post('/observations/bulk', bulkCreateEconomicObservations);
+router.post('/observations', createEconomicObservation);
+router.get('/observations/latest', getLatestEconomicObservations);
+router.get('/observations', listEconomicObservations);
+router.get('/observations/:id', getEconomicObservation);
+router.patch('/observations/:id', updateEconomicObservation);
+router.delete('/observations/:id', deleteEconomicObservation);
+
+// Backwards-compatible records aliases.
+router.post('/records/bulk', bulkCreateEconomicObservations);
+router.post('/records', createEconomicObservation);
+router.get('/records/latest', getLatestEconomicObservations);
+router.get('/records', listEconomicObservations);
+router.get('/records/:id', getEconomicObservation);
+router.patch('/records/:id', updateEconomicObservation);
+router.delete('/records/:id', deleteEconomicObservation);
 
 export default router;
