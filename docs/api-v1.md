@@ -48,3 +48,25 @@ Infrastructure and rate-limit errors use stable machine-readable codes. Rate lim
 | `AUTH_RATE_LIMIT_MAX` | 10 | login/registration attempts per 15-minute window |
 
 Token buckets are atomic Lua scripts in shared Redis. Authenticated API keys and JWTs share one account bucket, preventing additional keys from multiplying an account's allowance. Anonymous callers are limited by source IP.
+
+
+## Preferred readable data URLs
+
+The API now provides resource-oriented aliases for common market-data operations. These are preferred for new clients; previous endpoint paths are retained for backward compatibility.
+
+| Data | Preferred paths |
+|---|---|
+| Crypto | `/crypto/:symbol`, `/crypto/:symbol/history`, `/crypto/:symbol/overview` |
+| Indices | `/indices/:code/prices/history` |
+| Forex | `/forex/pairs/:code/prices/history` |
+| Interbank FX | `/forex/interbank-pairs/pairs/:code`, `/forex/interbank-pairs/banks/:bankCode` |
+| Commodities | `/commodities/:code/prices/history` |
+| Gold prices | `/gold/prices/:code/prices/history` |
+| Sovereign bonds | `/bonds/yield/curve`, `/bonds/maturities/buckets` |
+| Treasury bonds | `/treasury/bonds/yield/highest`, `/treasury/bonds/:id/returns` |
+| Equities | `/equities/companies/:company_id/profile`, `/equities/companies/:company_id/prices/history` |
+| Events | `/events/type/:type`, `/events/state/:state`, `/events/calendar/range` |
+| Economic indicators | `/economic-indicators/indicators/gdp/growth/quarterly`, `/economic-indicators/indicators/inflation`, `/economic-indicators/indicators/government/debt` |
+| Economic observations | `/economic-data/observations`, `/economic-data/observations/latest` |
+
+Use query parameters for filters and pagination. Send API credentials in request headers, never in URL parameters. These aliases do not change controller logic, response schemas, database models, or stored collections.
