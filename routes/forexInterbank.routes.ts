@@ -35,4 +35,12 @@ router.put('/price-history/:bankCode/:entryId', updatePriceHistoryEntry);
 router.delete('/price-history/:bankCode/:entryId', deletePriceHistoryEntry);
 router.delete('/price-history/:bankCode', clearPriceHistory);
 
+
+// Readable resource aliases.
+router.get('/pairs/:code', getInterbankPairByCode);
+router.get('/banks/:bankCode', getInterbankPairByBankCode);
+router.get('/pairs/:id/history', getInterbankPairHistory);
+router.put('/pairs/:id/prices', updatePrices);
+
+
 export default router;
