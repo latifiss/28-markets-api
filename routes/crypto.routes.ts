@@ -79,4 +79,15 @@ router.get('/symbols/:symbol/overview', getComprehensiveData);
 router.post('/bulk/upsert', bulkUpsertCryptos);
 
 
+
+// Canonical REST aliases (the /symbols and /ids routes remain supported).
+router.get('/:symbol', getCryptoBySymbol);
+router.put('/:symbol', updateCryptoBySymbol);
+router.delete('/:symbol', deleteCrypto);
+router.post('/:symbol/price', updateCryptoPrice);
+router.get('/:symbol/history', getCryptoHistory);
+router.post('/:symbol/history', addCryptoHistory);
+router.get('/:symbol/overview', getComprehensiveData);
+
+
 export default router;
