@@ -61,4 +61,10 @@ router.post('/bulk/export', bulkExportForex);
 router.post('/bulk/sync', bulkSyncForexPrices);
 
 
+
+// Explicit price-resource aliases.
+router.get('/:code/prices/history', getForexHistory);
+router.post('/:code/prices/history', addForexHistory);
+router.get('/:code/prices/history/latest', getLatestPriceHistory);
+
 export default router;
