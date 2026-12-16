@@ -35,4 +35,10 @@ router.put('/:code/history/:entryId', updatePriceHistoryEntry);
 router.delete('/:code/history/:entryId', deletePriceHistoryEntry);
 router.delete('/:code/history', clearPriceHistory);
 
+
+// Explicit price-resource aliases.
+router.get('/:code/prices/history', getCommodityHistory);
+router.post('/:code/prices/history', addCommodityHistory);
+router.get('/:code/prices/history/latest', getLatestPriceHistory);
+
 export default router;
