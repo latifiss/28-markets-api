@@ -21,10 +21,15 @@ router.get('/', (_req, res) => {
     version: '1',
     resources: [
       '/api/v1/crypto',
+      '/api/v1/crypto/:symbol',
+      '/api/v1/crypto/:symbol/history',
+      '/api/v1/crypto/:symbol/overview',
       '/api/v1/indices',
       '/api/v1/forex/pairs',
+      '/api/v1/forex/pairs/:code/prices/history',
       '/api/v1/forex/interbank-pairs',
       '/api/v1/commodities',
+      '/api/v1/commodities/:code/prices/history',
       '/api/v1/gold/prices',
       '/api/v1/economic-indicators',
       '/api/v1/economic-data',
@@ -32,7 +37,11 @@ router.get('/', (_req, res) => {
       '/api/v1/treasury/bonds',
       '/api/v1/bonds',
       '/api/v1/equities',
+      '/api/v1/equities/companies/:company_id/profile',
+      '/api/v1/equities/companies/:company_id/prices/history',
       '/api/v1/events',
+      '/api/v1/events/type/:type',
+      '/api/v1/events/state/:state',
     ],
   });
 });
