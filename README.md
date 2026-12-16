@@ -43,7 +43,7 @@ The API key is displayed once when created. Only a SHA-256 hash is stored. Never
 
 Economic observation filters include country, sector, institution, metric, period, location, grade and observed-at date range. See `docs/economic-api.md` for the full schema and examples. The legacy `/economy/records` path remains available as an alias.
 
-The route modules also expose history, statistics, dividends, earnings, financials, holders, bulk-ingestion and administrative operations. See `docs/api-v1.md` and the route files for the complete method/path inventory.
+New integrations should prefer the readable resource-oriented aliases documented in `docs/api-v1.md`. Existing paths remain available for backward compatibility. The route modules also expose history, statistics, dividends, earnings, financials, holders, bulk-ingestion and administrative operations.
 
 ## Authentication and authorization
 
