@@ -24,4 +24,10 @@ router.get('/:code', getBondByCode);
 router.put('/:code', updateBond);
 router.delete('/:code', deleteBond);
 
+
+// Descriptive aliases for commonly queried bond analytics.
+router.get('/yield/curve', getBondYieldCurve);
+router.get('/maturities/buckets', getBondMaturityBuckets);
+
+
 export default router;
