@@ -21,4 +21,11 @@ router.delete('/codes/:code', eventController.deleteEventByCode);
 router.put('/:id', eventController.updateEvent);
 router.delete('/:id', eventController.deleteEvent);
 
+
+// Singular aliases make event filtering consistent with resource naming.
+router.get('/type/:type', eventController.getEventsByType);
+router.get('/state/:state', eventController.getEventsByState);
+router.get('/calendar/range', eventController.getEventsByDateRange);
+
+
 export default router;
