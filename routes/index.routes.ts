@@ -21,4 +21,9 @@ router.post('/:code/price', updateIndexPrice);
 router.get('/:code/history', getIndexHistory);
 router.post('/:code/history', addIndexHistory);
 
+
+// Explicit price-resource aliases.
+router.get('/:code/prices/history', getIndexHistory);
+router.post('/:code/prices/history', addIndexHistory);
+
 export default router;
