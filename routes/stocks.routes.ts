@@ -159,4 +159,46 @@ router.delete('/bulk/companies', bulkDeleteCompanies);
 router.post('/bulk/import', bulkImportCompanies);
 
 
+
+// Company-centric aliases for the underlying equity resources.
+router.get('/companies/:company_id/profile', getProfileByCompanyId);
+router.post('/companies/:company_id/profile', createProfile);
+router.put('/companies/:company_id/profile', updateProfile);
+router.delete('/companies/:company_id/profile', deleteProfile);
+router.get('/companies/:company_id/statistics', getStatisticsByCompanyId);
+router.post('/companies/:company_id/statistics', createStatistics);
+router.put('/companies/:company_id/statistics', updateStatistics);
+router.delete('/companies/:company_id/statistics', deleteStatistics);
+router.get('/companies/:company_id/dividends', getDividendsByCompanyId);
+router.post('/companies/:company_id/dividends', createDividends);
+router.put('/companies/:company_id/dividends', updateDividends);
+router.delete('/companies/:company_id/dividends', deleteDividends);
+router.get('/companies/:company_id/earnings', getEarningsByCompanyId);
+router.post('/companies/:company_id/earnings', createEarnings);
+router.put('/companies/:company_id/earnings', updateEarnings);
+router.delete('/companies/:company_id/earnings', deleteEarnings);
+router.get('/companies/:company_id/financials', getFinancialByCompanyId);
+router.post('/companies/:company_id/financials', createFinancial);
+router.put('/companies/:company_id/financials', updateFinancial);
+router.delete('/companies/:company_id/financials', deleteFinancial);
+router.get('/companies/:company_id/holders', getHoldersByCompanyId);
+router.post('/companies/:company_id/holders', createHolders);
+router.put('/companies/:company_id/holders', updateHolders);
+router.delete('/companies/:company_id/holders', deleteHolders);
+router.get('/companies/:company_id/prices/history', getCompanyPriceHistory);
+router.post('/companies/:company_id/prices/history', createPriceHistory);
+router.put('/companies/:company_id/prices/history', updatePriceHistory);
+router.delete('/companies/:company_id/prices/history', deletePriceHistory);
+router.get('/companies/:company_id/prices/history/24h', getCompanyPriceHistoryByLast24Hours);
+router.get('/companies/:company_id/prices/history/1w', getCompanyPriceHistoryByLast1Week);
+router.get('/companies/:company_id/prices/history/3m', getCompanyPriceHistoryByLast3Months);
+router.get('/companies/:company_id/prices/history/6m', getCompanyPriceHistoryByLast6Months);
+router.get('/companies/:company_id/prices/history/ytd', getCompanyPriceHistoryByYearToDate);
+router.get('/companies/:company_id/prices/history/1y', getCompanyPriceHistoryByLast1Year);
+router.get('/companies/:company_id/prices/history/2y', getCompanyPriceHistoryByLast2Years);
+router.get('/companies/:company_id/prices/history/5y', getCompanyPriceHistoryByLast5Years);
+router.get('/companies/:company_id/prices/history/10y', getCompanyPriceHistoryByLast10Years);
+router.get('/companies/:company_id/prices/history/all', getCompanyAllTimePriceHistory);
+
+
 export default router;
