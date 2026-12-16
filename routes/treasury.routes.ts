@@ -23,4 +23,11 @@ router.put('/:id', updateTreasuryBond);
 router.delete('/:id', deleteTreasuryBond);
 router.post('/:id/calculate', calculateInvestmentReturn);
 
+
+// Canonical descriptive aliases.
+router.get('/yield/highest', getHighestYieldingBonds);
+router.get('/status/active', getActiveTreasuryBonds);
+router.post('/:id/returns', calculateInvestmentReturn);
+
+
 export default router;
