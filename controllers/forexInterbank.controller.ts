@@ -557,7 +557,7 @@ export const getInterbankPairHistory = async (req: Request<{ id: string }>, res:
     if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ success: false, code: 400, message: 'Invalid ID format' }); return; }
     const pair = await ForexInterbank.findById(id);
     if (!pair) { res.status(404).json({ success: false, code: 404, message: 'Forex Interbank pair not found', details: { id } }); return; }
-    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
+    const resolved = resolveHistoryDateRange({ ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : req.params.period) } as Record<string, unknown>);
     if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
     const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
     const cacheKey = `forexinterbank:pricehistory:${pair.bankCode}:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
