@@ -388,6 +388,7 @@ const getAveragePriceHistory = async (
       return Pump.aggregate([
         { $unwind: '$price_history' },
         { $match: match },
+        { $sort: { brand_code: 1, 'price_history.date': 1 } },
         // Keep only the latest snapshot for each brand on each UTC calendar day.
         {
           $group: {
