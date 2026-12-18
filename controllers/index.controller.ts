@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
+import { resolveHistoryDateRange, filterHistoryByRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import Index from '../models/indice.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 
@@ -323,7 +323,10 @@ export const getIndexHistory = async (req: Request, res: Response): Promise<void
     if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
     const index = await Index.findOne({ code }).select('code name price_history');
     if (!index) { res.status(404).json({ success: false, code: 404, message: 'Index not found', details: { code } }); return; }
-    const history = filterHistoryByRange((index.price_history || []) as any[], resolved).slice(0, limit);
+    const allHistory = (index.price_history || []) as any[];
+    const history = (resolved.range === '1w'
+      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5)
+      : filterHistoryByRange(allHistory, resolved)).slice(0, limit);
     const result = {
       code: index.code, name: index.name, price_history: history, total_entries: history.length,
       range: resolved.range, start_date: resolved.startDate?.toISOString().slice(0,10) ?? (history[0]?.date ? new Date(history[0].date).toISOString().slice(0,10) : null),
