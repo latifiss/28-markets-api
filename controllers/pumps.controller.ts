@@ -390,14 +390,23 @@ export const getAverageDieselPriceHistory = (req: Request, res: Response) =>
 export const getPumpPriceHistory = async (req: Request, res: Response): Promise<void> => {
   try {
     const brandCode = paramToString(req.params.brand_code);
+    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
+    if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
+    const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
     const pump = await Pump.findOne({ brand_code: brandCode })
       .select('code brand brand_code petrol_code petrol_price petrol_unit petrol_price_percentage_change diesel_code diesel_price diesel_unit diesel_price_percentage_change currency price_history last_updated')
       .lean();
-    if (!pump) {
-      res.status(404).json({ success: false, code: 404, message: 'Pump brand not found', details: { brand_code: brandCode } });
-      return;
-    }
-    res.status(200).json({ success: true, code: 200, data: pump });
+    if (!pump) { res.status(404).json({ success: false, code: 404, message: 'Pump brand not found', details: { brand_code: brandCode } }); return; }
+    const history = (pump.price_history || []).filter((entry: any) => {
+      const date = new Date(entry.date);
+      return !Number.isNaN(date.getTime()) && (!resolved.startDate || date >= resolved.startDate) && date < resolved.endExclusive;
+    }).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime()).slice(0, limit);
+    const data = {
+      ...pump, price_history: history, total_entries: history.length, range: resolved.range,
+      start_date: resolved.startDate?.toISOString().slice(0,10) ?? (history[0]?.date ? new Date(history[0].date).toISOString().slice(0,10) : null),
+      end_date: resolved.endDate.toISOString().slice(0,10),
+    };
+    res.status(200).json({ success: true, code: 200, data });
   } catch (error) {
     console.error('Get pump history error:', error);
     res.status(500).json({ success: false, code: 500, message: 'Unable to fetch pump price history' });
