@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
+import { resolveHistoryDateRange } from '../utils/historyDateRange';
 import Bond from '../models/bond.model';
 import { getCache, setCache, deleteCacheByPattern } from '../lib/cache';
 
@@ -218,7 +218,6 @@ export const getBondYieldHistory = async (req: Request, res: Response): Promise<
     if (!bond) { res.status(404).json({ success: false, code: 404, message: 'Bond not found.', details: { code } }); return; }
     const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
     if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
-    const max = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
     const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
     const cacheKey = `bond:${code}:history:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
     const cached = await getCache(cacheKey);
