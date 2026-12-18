@@ -77,3 +77,25 @@ export const filterHistoryByRange = <T extends { date: unknown }>(history: T[], 
       (!resolved.startDate || date >= resolved.startDate) &&
       date < resolved.endExclusive;
   }).sort((a, b) => new Date(a.date as any).getTime() - new Date(b.date as any).getTime());
+
+
+/**
+ * For markets that publish on trading days, select every record belonging to
+ * the latest N UTC dates that actually contain observations. Multiple intraday
+ * records on a selected date are preserved.
+ */
+export const filterHistoryByAvailableDays = <T>(
+  history: T[],
+  getDate: (entry: T) => unknown,
+  days = 5,
+): T[] => {
+  const dated = history.map((entry) => ({ entry, date: new Date(getDate(entry) as any) }))
+    .filter((item) => !Number.isNaN(item.date.getTime()));
+  const availableDates = Array.from(new Set(dated.map(({ date }) => date.toISOString().slice(0, 10))))
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, Math.max(1, Math.floor(days)));
+  const selected = new Set(availableDates);
+  return dated.filter(({ date }) => selected.has(date.toISOString().slice(0, 10)))
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
+    .map(({ entry }) => entry);
+};
