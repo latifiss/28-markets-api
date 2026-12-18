@@ -409,7 +409,7 @@ export const getForexHistory = async (req: Request, res: Response): Promise<void
     if (!forex) { res.status(404).json({ success: false, code: 404, message: 'Forex pair not found', details: { code } }); return; }
     const allHistory = (forex.price_history || []) as any[];
     const history = (resolved.range === '1w'
-      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5)
+      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5, resolved.endExclusive)
       : filterHistoryByRange(allHistory, resolved)).slice(0, limit);
     const result = {
       code: forex.code, name: forex.name, from_currency: forex.from_currency, from_code: forex.from_code,
