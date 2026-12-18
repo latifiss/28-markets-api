@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
 import mongoose from 'mongoose';
 import {
   Crypto,
@@ -738,126 +739,32 @@ export const deleteCrypto = async (
   }
 };
 
-export const getCryptoHistory = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+export const getCryptoHistory = async (req: Request, res: Response): Promise<void> => {
   try {
-    const symbolParam = req.params.symbol;
-    const searchTerm = ensureString(symbolParam).toLowerCase();
-    const startDate = ensureString(req.query.startDate);
-    const endDate = ensureString(req.query.endDate);
-    const limit = ensureNumber(req.query.limit, 100);
-
-    if (!searchTerm) {
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Symbol parameter is required',
-      });
-      return;
-    }
-
-    if ((req as any).rateLimit && (req as any).rateLimit.remaining === 0) {
-      res.status(429).json({
-        success: false,
-        code: 429,
-        message: 'Too many requests. Rate limit exceeded',
-        details: {
-          limit: (req as any).rateLimit.limit,
-          resetIn: (req as any).rateLimit.resetIn,
-        },
-      });
-      return;
-    }
-
-    const cacheKey = `crypto:history:${searchTerm}:${startDate}:${endDate}:${limit}`;
+    const searchTerm = ensureString(req.params.symbol).toLowerCase();
+    if (!searchTerm) { res.status(400).json({ success: false, code: 400, message: 'Symbol parameter is required' }); return; }
+    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
+    if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
+    const limit = Math.min(100000, Math.max(1, ensureNumber(req.query.limit, 100000)));
+    const cacheKey = `crypto:history:${searchTerm}:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
     const cached = await getCache(cacheKey);
-
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
-
-    const crypto = await (Crypto as any)
-      .findOne({
-        $or: [
-          { symbol: { $regex: new RegExp(`^${searchTerm}$`, 'i') } },
-          { symbol: searchTerm },
-          { symbol: searchTerm.toUpperCase() },
-          { symbol: searchTerm.toLowerCase() },
-          { id: searchTerm },
-          { id: { $regex: new RegExp(`^${searchTerm}$`, 'i') } },
-          { name: { $regex: new RegExp(`^${searchTerm}$`, 'i') } }
-        ]
-      })
-      .select('symbol name price_history');
-
-    if (!crypto) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Crypto not found',
-        details: { symbol: searchTerm },
-      });
-      return;
-    }
-
-    let priceHistory = crypto.price_history || [];
-
-    // Default to 5 days if no date range specified
-    if (!startDate && !endDate) {
-      const now = new Date();
-      const fiveDaysAgo = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000);
-      priceHistory = priceHistory.filter((entry: any) => {
-        const entryDate = new Date(entry.date);
-        return entryDate >= fiveDaysAgo;
-      });
-    } else if (startDate || endDate) {
-      const start = startDate ? new Date(startDate) : new Date(0);
-      const end = endDate ? new Date(endDate) : new Date();
-
-      priceHistory = priceHistory.filter((entry: any) => {
-        const entryDate = new Date(entry.date);
-        return entryDate >= start && entryDate <= end;
-      });
-    }
-
-    priceHistory = priceHistory.slice(0, limit);
-
-    priceHistory.sort(
-      (a: any, b: any) =>
-        new Date(a.date).getTime() - new Date(b.date).getTime(),
-    );
-
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
+    const crypto = await (Crypto as any).findOne({ $or: [
+      { symbol: { $regex: new RegExp(`^${searchTerm}$`, 'i') } }, { id: searchTerm },
+      { id: { $regex: new RegExp(`^${searchTerm}$`, 'i') } }, { name: { $regex: new RegExp(`^${searchTerm}$`, 'i') } },
+    ] }).select('symbol name price_history');
+    if (!crypto) { res.status(404).json({ success: false, code: 404, message: 'Crypto not found', details: { symbol: searchTerm } }); return; }
+    const history = filterHistoryByRange((crypto.price_history || []) as any[], resolved).slice(0, limit);
     const result = {
-      symbol: crypto.symbol,
-      name: crypto.name,
-      price_history: priceHistory,
-      total_entries: priceHistory.length,
+      symbol: crypto.symbol, name: crypto.name, price_history: history, total_entries: history.length,
+      range: resolved.range, start_date: resolved.startDate?.toISOString().slice(0,10) ?? (history[0]?.date ? new Date(history[0].date).toISOString().slice(0,10) : null),
+      end_date: resolved.endDate.toISOString().slice(0,10),
     };
-
     await setCache(cacheKey, result, 600);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      data: result,
-    });
+    res.status(200).json({ success: true, code: 200, fromCache: false, data: result });
   } catch (error: any) {
     console.error('Get crypto history error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching crypto history',
-      errorId: `CRYPTO-ERR-${Date.now()}`,
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching crypto history', errorId: `CRYPTO-ERR-${Date.now()}` });
   }
 };
 
