@@ -9,7 +9,7 @@ export interface ResolvedHistoryRange {
 }
 
 const parseDate = (value: unknown): Date | null => {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const parsed = new Date(value + 'T00:00:00.000Z');
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value ? null : parsed;
 };
@@ -72,4 +72,4 @@ export const filterHistoryByRange = <T extends { date: unknown }>(history: T[], 
     return !Number.isNaN(date.getTime()) &&
       (!resolved.startDate || date >= resolved.startDate) &&
       date < resolved.endExclusive;
-  }).sort((a, b) => new Date(a.date as string | number | Date).getTime() - new Date(b.date as string | number | Date).getTime());
+  }).sort((a, b) => new Date(a.date as any).getTime() - new Date(b.date as any).getTime());
