@@ -654,8 +654,7 @@ export const updateLatestPrice = async (req: Request, res: Response): Promise<vo
 };
 
 export const getForexHistoryByPeriod = async (req: Request, res: Response): Promise<void> => {
-  const historyRequest = Object.create(req) as Request;
-  historyRequest.query = { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : req.params.period) } as any;
+  const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : req.params.period) } } as Request;
   await getForexHistory(historyRequest, res);
 };
 
