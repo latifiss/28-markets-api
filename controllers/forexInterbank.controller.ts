@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
+import { resolveHistoryDateRange } from '../utils/historyDateRange';
 import mongoose from 'mongoose';
 import ForexInterbank, { PriceHistory } from '../models/forexInterbank.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
