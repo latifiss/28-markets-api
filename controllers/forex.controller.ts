@@ -654,8 +654,38 @@ export const updateLatestPrice = async (req: Request, res: Response): Promise<vo
 };
 
 export const getForexHistoryByPeriod = async (req: Request, res: Response): Promise<void> => {
-  const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : req.params.period) } } as Request;
-  await getForexHistory(historyRequest, res);
+  try {
+    const code = paramToString(req.params.code);
+    const period = req.params.period;
+    const resolved = resolveHistoryDateRange({ ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : period) } as Record<string, unknown>);
+    if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
+    const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
+    const cacheKey = `forex:pricehistory:period:${code}:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
+    const cached = await getCache(cacheKey);
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
+    const forex = await Forex.findOne({ code });
+    if (!forex) { res.status(404).json({ success: false, code: 404, message: 'Forex pair not found', details: { code } }); return; }
+    const dateMatch: any = { $lt: resolved.endExclusive };
+    if (resolved.startDate) dateMatch.$gte = resolved.startDate;
+    const docs = await PriceHistory.aggregate([
+      { $match: { forex_code: code } }, { $unwind: '$history' },
+      { $match: { 'history.date': dateMatch } }, { $sort: { 'history.date': 1 } }, { $limit: limit },
+    ]);
+    const history = docs.map((doc: any) => doc.history);
+    if (!history.length) { res.status(404).json({ success: false, code: 404, message: 'Price history not found', details: { code } }); return; }
+    const result = {
+      code: forex.code, name: forex.name, from_currency: forex.from_currency, from_code: forex.from_code,
+      to_currency: forex.to_currency, to_code: forex.to_code, currentPrice: forex.currentPrice,
+      percentage_change: forex.percentage_change, range: resolved.range, period: resolved.range,
+      start_date: resolved.startDate?.toISOString().slice(0,10) ?? new Date(history[0].date).toISOString().slice(0,10),
+      end_date: resolved.endDate.toISOString().slice(0,10), total_entries: history.length, history,
+    };
+    await setCache(cacheKey, result, 300);
+    res.status(200).json({ success: true, code: 200, fromCache: false, data: result });
+  } catch (error: any) {
+    console.error('Get history by period error:', error);
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching price history', errorId: `ERR-${Date.now()}` });
+  }
 };
 
 export const getLatestPriceHistory = async (req: Request, res: Response): Promise<void> => {
