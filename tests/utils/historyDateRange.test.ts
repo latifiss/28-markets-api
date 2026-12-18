@@ -1,4 +1,4 @@
-import { filterHistoryByRange, resolveHistoryDateRange } from '../../utils/historyDateRange';
+import { filterHistoryByRange, filterHistoryByAvailableDays, resolveHistoryDateRange } from '../../utils/historyDateRange';
 
 describe('history date ranges', () => {
   beforeEach(() => {
@@ -53,6 +53,28 @@ describe('history date ranges', () => {
       { date: '2026-12-12T10:00:00.000Z', price: 2 },
     ], resolved);
     expect(result.map((point) => point.price)).toEqual([2, 3]);
+  });
+
+  it('selects the latest five available UTC dates for weekday-traded markets', () => {
+    const history = [
+      { date: '2026-12-18T10:00:00.000Z', price: 5 },
+      { date: '2026-12-17T10:00:00.000Z', price: 4 },
+      { date: '2026-12-16T10:00:00.000Z', price: 3 },
+      { date: '2026-12-15T10:00:00.000Z', price: 2 },
+      { date: '2026-12-14T10:00:00.000Z', price: 1 },
+      { date: '2026-12-11T10:00:00.000Z', price: 0 },
+    ];
+    const result = filterHistoryByAvailableDays(history, (point) => point.date, 5);
+    expect(result.map((point) => point.price)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('preserves multiple observations on each of the selected trading dates', () => {
+    const result = filterHistoryByAvailableDays([
+      { date: '2026-12-18T15:00:00.000Z', price: 2 },
+      { date: '2026-12-18T09:00:00.000Z', price: 1 },
+      { date: '2026-12-17T09:00:00.000Z', price: 3 },
+    ], (point) => point.date, 1);
+    expect(result.map((point) => point.price)).toEqual([1, 2]);
   });
 
   it('clamps month arithmetic at the end of shorter months', () => {
