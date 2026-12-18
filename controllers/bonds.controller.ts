@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
 import Bond from '../models/bond.model';
 import { getCache, setCache, deleteCacheByPattern } from '../lib/cache';
 
@@ -212,23 +213,24 @@ export const deleteBond = async (req: Request, res: Response): Promise<void> => 
 
 export const getBondYieldHistory = async (req: Request, res: Response): Promise<void> => {
   try {
-    const code = param(req.params.code), bond = await Bond.findOne({ code }).lean();
+    const code = param(req.params.code);
+    const bond = await Bond.findOne({ code }).lean();
     if (!bond) { res.status(404).json({ success: false, code: 404, message: 'Bond not found.', details: { code } }); return; }
-    const period = String(req.query.period || 'all').toLowerCase();
-    let from = req.query.from ? new Date(String(req.query.from)) : periodStart(period);
-    const to = req.query.to ? new Date(String(req.query.to)) : new Date();
-    if ((req.query.from && Number.isNaN(from!.getTime())) || (req.query.to && Number.isNaN(to.getTime()))) {
-      res.status(400).json({ success: false, code: 400, message: 'from and to must be valid ISO dates.' }); return;
-    }
-    if (from && from > to) { res.status(400).json({ success: false, code: 400, message: 'from must be earlier than or equal to to.' }); return; }
-    const max = Math.min(100000, Math.max(1, Number(req.query.limit) || 10000));
-    const direction = String(req.query.order).toLowerCase() === 'desc' ? -1 : 1;
+    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
+    if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
+    const max = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
     const history = (bond.yield_history || []).filter((point: any) => {
       const date = new Date(point.date);
-      return (!from || date >= from) && date <= to;
-    }).sort((a: any, b: any) => direction * (new Date(a.date).getTime() - new Date(b.date).getTime()));
-    const total = history.length, data = history.slice(0, max);
-    res.status(200).json({ success: true, code: 200, data: { code, name: bond.name, country: bond.country, term_to_maturity: bond.term_to_maturity, yield: bond.yield, yield_history: data, range: { from: from?.toISOString() || null, to: to.toISOString(), period }, pagination: { returned: data.length, total, truncated: total > data.length } } });
+      return !Number.isNaN(date.getTime()) && (!resolved.startDate || date >= resolved.startDate) && date < resolved.endExclusive;
+    }).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const data = history.slice(0, max);
+    res.status(200).json({ success: true, code: 200, data: {
+      code, name: bond.name, country: bond.country, term_to_maturity: bond.term_to_maturity, yield: bond.yield,
+      yield_history: data, range: resolved.range,
+      start_date: resolved.startDate?.toISOString().slice(0,10) ?? (data[0]?.date ? new Date(data[0].date).toISOString().slice(0,10) : null),
+      end_date: resolved.endDate.toISOString().slice(0,10),
+      pagination: { returned: data.length, total: history.length, truncated: history.length > data.length },
+    }});
   } catch (error: any) {
     res.status(500).json({ success: false, code: 500, message: 'Unable to fetch yield history.', error: error.message });
   }
