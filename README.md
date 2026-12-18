@@ -35,6 +35,7 @@ The API key is displayed once when created. Only a SHA-256 hash is stored. Never
 | Interbank FX | `/forex/interbank-pairs` | `GET /`, `GET /:id`, `GET /:id/history` |
 | Commodities | `/commodities` | `GET /`, `GET /:code`, `GET /:code/history` |
 | Gold prices | `/gold/prices` | `GET /`, `GET /:code`, `GET /:code/history` |
+| Fuel prices | `/pumps` | `GET /`, `GET /brands`, `GET /averages/petrol?date=YYYY-MM-DD`, `GET /averages/diesel?date=YYYY-MM-DD`, `GET /:brand_code`, `GET /:brand_code/history` |
 | Economic indicators | `/economic-indicators` | `GET /interest-rate`, `GET /inflation-rate/latest`, `GET /indicators/latest-all` |
 | Economic observations | `/economic-data` | `GET /catalog`, `GET /observations`, `GET /observations/latest`, `GET /observations/:id` |
 | Treasury bonds | `/treasury/bonds` | `GET /`, `GET /active`, `GET /highest-yielding`, `GET /:id` |
