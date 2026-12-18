@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
+import { resolveHistoryDateRange, filterHistoryByRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import mongoose from 'mongoose';
 import {
   Profile,
@@ -1743,7 +1743,10 @@ export const getCompanyPriceHistory = async (req: Request, res: Response): Promi
       res.status(404).json({ success: false, code: 404, message: 'Price history not found', details: { company_id } });
       return;
     }
-    const history = filterHistoryByRange((priceHistory.history || []) as any[], resolved).slice(0, limit);
+    const allHistory = (priceHistory.history || []) as any[];
+    const history = (resolved.range === '1w'
+      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5)
+      : filterHistoryByRange(allHistory, resolved)).slice(0, limit);
     const data = {
       ...priceHistory,
       history,
