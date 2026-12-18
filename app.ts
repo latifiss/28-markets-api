@@ -115,6 +115,7 @@ export function createApp() {
     '/api/v1/indices',
     '/api/v1/forex',
     '/api/v1/commodities',
+    '/api/v1/pumps',
     '/api/v1/gold',
     '/api/v1/economic-indicators',
     '/api/v1/economic-data',
