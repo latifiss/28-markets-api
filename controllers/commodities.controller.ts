@@ -152,7 +152,7 @@ export const getCommodityHistory = async (req: Request, res: Response): Promise<
     if (!commodity) { res.status(404).json({ success: false, code: 404, message: 'Commodity not found', details: { code } }); return; }
     const allHistory = (commodity.price_history || []) as any[];
     const history = (resolved.range === '1w'
-      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5)
+      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5, resolved.endExclusive)
       : filterHistoryByRange(allHistory, resolved)).slice(0, limit);
     const data = {
       code, name: commodity.name, unit: commodity.unit, category: commodity.category, price: commodity.price,
