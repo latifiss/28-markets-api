@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { resolveHistoryDateRange } from '../utils/historyDateRange';
+import { resolveHistoryDateRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import Goldbod, { PriceHistory } from '../models/golbod.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 
@@ -235,10 +235,13 @@ export const getPriceHistory = async (req: Request, res: Response): Promise<void
     if (cached) { res.status(200).json(cached); return; }
     const pipeline: any[] = [{ $match: { goldbod_id: 'goldbod' } }, { $unwind: '$history' }];
     const dateMatch: any = { $lt: resolved.endExclusive };
-    if (resolved.startDate) dateMatch.$gte = resolved.startDate;
+    if (resolved.startDate && resolved.range !== '1w') dateMatch.$gte = resolved.startDate;
     pipeline.push({ $match: { 'history.date': dateMatch } }, { $sort: { 'history.date': 1 } }, { $limit: limit });
     const docs = await PriceHistory.aggregate(pipeline);
-    const history = docs.map((doc: any) => doc.history);
+    const rawHistory = docs.map((doc: any) => doc.history);
+    const history = resolved.range === '1w'
+      ? filterHistoryByAvailableDays(rawHistory, (point: any) => point.date, 5)
+      : rawHistory;
     if (!history.length) { res.status(404).json({ success: false, code: 404, message: 'Price history not found' }); return; }
     const result = {
       goldbod_id: 'goldbod', total_entries: history.length, history,
