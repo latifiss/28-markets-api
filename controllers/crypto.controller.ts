@@ -2157,111 +2157,40 @@ export const createCoinHistory = async (
   }
 };
 
-export const getCoinHistory = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+export const getCoinHistory = async (req: Request, res: Response): Promise<void> => {
   try {
-    const symbolParam = req.params.symbol;
-    const symbol = ensureString(symbolParam).toUpperCase();
+    const symbol = ensureString(req.params.symbol).toUpperCase();
     const timeframe = ensureString(req.query.timeframe) || '30';
     const vs_currency = ensureString(req.query.currency) || 'usd';
-    const startDate = ensureNumber(req.query.startDate, 0);
-    const endDate = ensureNumber(req.query.endDate, Date.now());
-    const limit = ensureNumber(req.query.limit, 1000);
-
-    if (!symbol) {
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Symbol parameter is required',
-      });
-      return;
-    }
-
-    if ((req as any).rateLimit && (req as any).rateLimit.remaining === 0) {
-      res.status(429).json({
-        success: false,
-        code: 429,
-        message: 'Too many requests. Rate limit exceeded',
-        details: {
-          limit: (req as any).rateLimit.limit,
-          resetIn: (req as any).rateLimit.resetIn,
-        },
-      });
-      return;
-    }
-
-    const cacheKey = `coinhistory:${symbol}:${timeframe}:${vs_currency}:${startDate}:${endDate}:${limit}`;
+    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
+    if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
+    const limit = Math.min(100000, Math.max(1, ensureNumber(req.query.limit, 100000)));
+    if (!symbol) { res.status(400).json({ success: false, code: 400, message: 'Symbol parameter is required' }); return; }
+    const cacheKey = `coinhistory:${symbol}:${timeframe}:${vs_currency}:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
     const cached = await getCache(cacheKey);
-
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
-
-    const coinHistory = await CoinHistory.findOne({
-      symbol,
-      timeframe,
-      vs_currency,
-    });
-
-    if (!coinHistory) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Coin history not found',
-        details: { symbol, timeframe, vs_currency },
-      });
-      return;
-    }
-
-    let prices = coinHistory.market_data.prices;
-
-    if (startDate > 0 || endDate < Date.now()) {
-      prices = prices.filter(
-        (point) => point.timestamp >= startDate && point.timestamp <= endDate
-      );
-    }
-
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
+    const coinHistory = await CoinHistory.findOne({ symbol, timeframe, vs_currency });
+    if (!coinHistory) { res.status(404).json({ success: false, code: 404, message: 'Coin history not found', details: { symbol, timeframe, vs_currency } }); return; }
+    const fromMs = resolved.startDate?.getTime() ?? Number.NEGATIVE_INFINITY;
+    const toMs = resolved.endExclusive.getTime();
+    let prices = coinHistory.market_data.prices.filter((point) => point.timestamp >= fromMs && point.timestamp < toMs)
+      .sort((a, b) => a.timestamp - b.timestamp);
     if (prices.length > limit) {
-      const step = Math.floor(prices.length / limit);
+      const step = Math.ceil(prices.length / limit);
       prices = prices.filter((_, index) => index % step === 0);
     }
-
     const result = {
-      symbol: coinHistory.symbol,
-      name: coinHistory.name,
-      timeframe: coinHistory.timeframe,
-      vs_currency: coinHistory.vs_currency,
-      market_data: {
-        prices: prices.map(p => [p.timestamp, p.price]),
-      },
-      total_points: prices.length,
-      last_updated: coinHistory.last_updated,
+      symbol: coinHistory.symbol, name: coinHistory.name, timeframe: coinHistory.timeframe, vs_currency: coinHistory.vs_currency,
+      market_data: { prices: prices.map((point) => [point.timestamp, point.price]) },
+      total_points: prices.length, last_updated: coinHistory.last_updated, range: resolved.range,
+      start_date: resolved.startDate?.toISOString().slice(0, 10) ?? (prices[0] ? new Date(prices[0].timestamp).toISOString().slice(0, 10) : null),
+      end_date: resolved.endDate.toISOString().slice(0, 10),
     };
-
     await setCache(cacheKey, result, 300);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      data: result,
-    });
+    res.status(200).json({ success: true, code: 200, fromCache: false, data: result });
   } catch (error: any) {
     console.error('Get coin history error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching coin history',
-      errorId: `COINHISTORY-ERR-${Date.now()}`,
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching coin history', errorId: `COINHISTORY-ERR-${Date.now()}` });
   }
 };
 
