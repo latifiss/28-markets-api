@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
+import { resolveHistoryDateRange, filterHistoryByRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import Commodity from '../models/commodity.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 import { publishCommodityUpdate } from '../lib/realtime/ws';
@@ -150,7 +150,10 @@ export const getCommodityHistory = async (req: Request, res: Response): Promise<
     if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
     const commodity = await Commodity.findOne({ code });
     if (!commodity) { res.status(404).json({ success: false, code: 404, message: 'Commodity not found', details: { code } }); return; }
-    const history = filterHistoryByRange((commodity.price_history || []) as any[], resolved).slice(0, limit);
+    const allHistory = (commodity.price_history || []) as any[];
+    const history = (resolved.range === '1w'
+      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5)
+      : filterHistoryByRange(allHistory, resolved)).slice(0, limit);
     const data = {
       code, name: commodity.name, unit: commodity.unit, category: commodity.category, price: commodity.price,
       percentage_change: commodity.percentage_change, daily_change: commodity.daily_change,
