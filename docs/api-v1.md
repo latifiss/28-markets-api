@@ -30,6 +30,18 @@ Equity company overview is `/equities/companies/:company_id/overview`; exchange 
 
 The Forex bulk query and export operations are read-only POST endpoints because they accept structured filters in the request body. Treasury return calculation is also read-only. These endpoints still require a valid API key or bearer JWT. Other market-data POST/PUT/PATCH/DELETE operations require administrator credentials.
 
+## Historical price range filters
+
+History endpoints use a shared UTC date-range contract. Examples:
+
+```http
+GET /api/v1/forex/pairs/USDGHS/history?range=3m
+GET /api/v1/equities/companies/COMPANY_ID/prices/history?range=ytd
+GET /api/v1/commodities/gold/history?start_date=2026-05-20&end_date=2026-10-30
+```
+
+Supported ranges are `1d`, `1w`, `1m`, `3m`, `6m`, `ytd`, `1y`, `2y`, `5y`, `10y`, `20y`, and `all`. Custom dates are inclusive and require both `start_date` and `end_date` in `YYYY-MM-DD` format. Do not combine `range` with custom dates. Future end dates and reversed/invalid dates return HTTP 400. Records are sorted oldest first and are not interpolated when a market did not publish a record on a date. Use `limit` to bound results.
+
 ## API key lifecycle
 
 Keys are 256-bit random secrets. The database stores only SHA-256 hashes. The raw secret is returned only during creation. List endpoints return key IDs, descriptions and timestamps, never key material. Revocation is by key ID scoped to the owning user and invalidates cached authentication metadata.
