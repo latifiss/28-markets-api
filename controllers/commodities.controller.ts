@@ -206,13 +206,13 @@ export const addPriceEntry = addCommodityHistory;
 export const updateLatestPrice = updateCommodityPrice;
 
 export const getCommodityHistoryByPeriod = async (req: Request, res: Response): Promise<void> => {
-  req.query.period = req.params.period;
-  await getCommodityHistory(req, res);
+  const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : req.params.period) } } as Request;
+  await getCommodityHistory(historyRequest, res);
 };
 
 export const getLatestPriceHistory = async (req: Request, res: Response): Promise<void> => {
-  req.query.period = 'all';
-  await getCommodityHistory(req, res);
+  const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? 'all' } } as Request;
+  await getCommodityHistory(historyRequest, res);
 };
 
 export const updatePriceHistoryEntry = async (req: Request, res: Response): Promise<void> => {
