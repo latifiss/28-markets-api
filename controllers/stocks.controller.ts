@@ -1745,7 +1745,7 @@ export const getCompanyPriceHistory = async (req: Request, res: Response): Promi
     }
     const allHistory = (priceHistory.history || []) as any[];
     const history = (resolved.range === '1w'
-      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5)
+      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5, resolved.endExclusive)
       : filterHistoryByRange(allHistory, resolved)).slice(0, limit);
     const data = {
       ...priceHistory,
