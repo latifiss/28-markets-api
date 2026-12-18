@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { resolveHistoryDateRange } from '../utils/historyDateRange';
+import { resolveHistoryDateRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import mongoose from 'mongoose';
 import ForexInterbank, { PriceHistory } from '../models/forexInterbank.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
@@ -566,10 +566,13 @@ export const getInterbankPairHistory = async (req: Request<{ id: string }>, res:
     const match: any = { bank_code: pair.bankCode };
     const pipeline: any[] = [{ $match: match }, { $unwind: '$history' }];
     const dateMatch: any = { $lt: resolved.endExclusive };
-    if (resolved.startDate) dateMatch.$gte = resolved.startDate;
+    if (resolved.startDate && resolved.range !== '1w') dateMatch.$gte = resolved.startDate;
     pipeline.push({ $match: { 'history.date': dateMatch } }, { $sort: { 'history.date': 1 } }, { $limit: limit });
     const docs = await PriceHistory.aggregate(pipeline);
-    const history = docs.map((doc: any) => doc.history);
+    const rawHistory = docs.map((doc: any) => doc.history);
+    const history = resolved.range === '1w'
+      ? filterHistoryByAvailableDays(rawHistory, (point: any) => point.date, 5)
+      : rawHistory;
     const result = {
       code: pair.code, bankCode: pair.bankCode, bankName: pair.bankName,
       from_currency: pair.from_currency, from_code: pair.from_code, to_currency: pair.to_currency, to_code: pair.to_code,
@@ -599,12 +602,15 @@ export const getInterbankPairHistoryByPeriod = async (req: Request<{ bankCode: s
     const cached = await getCache(cacheKey);
     if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
     const dateMatch: any = { $lt: resolved.endExclusive };
-    if (resolved.startDate) dateMatch.$gte = resolved.startDate;
+    if (resolved.startDate && resolved.range !== '1w') dateMatch.$gte = resolved.startDate;
     const docs = await PriceHistory.aggregate([
       { $match: { bank_code: bankCode } }, { $unwind: '$history' },
       { $match: { 'history.date': dateMatch } }, { $sort: { 'history.date': 1 } }, { $limit: limit },
     ]);
-    const history = docs.map((doc: any) => doc.history);
+    const rawHistory = docs.map((doc: any) => doc.history);
+    const history = resolved.range === '1w'
+      ? filterHistoryByAvailableDays(rawHistory, (point: any) => point.date, 5)
+      : rawHistory;
     if (!history.length) { res.status(404).json({ success: false, code: 404, message: 'Price history not found', details: { bankCode } }); return; }
     const result = {
       code: pair.code, bankCode: pair.bankCode, bankName: pair.bankName,
