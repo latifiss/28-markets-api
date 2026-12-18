@@ -1728,79 +1728,35 @@ export const updatePriceHistory = async (
   }
 };
 
-export const getCompanyPriceHistory = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+export const getCompanyPriceHistory = async (req: Request, res: Response): Promise<void> => {
   try {
     const { company_id } = req.params;
-
-    const cacheKey = `equity:priceHistory:company:${company_id}`;
+    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
+    if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
+    const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
+    const cacheKey = `equity:priceHistory:company:${company_id}:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
     const cached = await getCache(cacheKey);
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
 
-    // Limit to last 5 days by default
-    const endDate = new Date();
-    const startDate = new Date(endDate.getTime() - 5 * 24 * 60 * 60 * 1000);
-
-    const priceHistory = await (PriceHistory as any).findOne(
-      { company_id },
-      {
-        company_id: 1,
-        company_name: 1,
-        ticker_symbol: 1,
-        history: {
-          $filter: {
-            input: '$history',
-            as: 'entry',
-            cond: {
-              $and: [
-                { $gte: ['$$entry.date', startDate] },
-                { $lte: ['$$entry.date', endDate] },
-              ],
-            },
-          },
-        },
-      },
-    ).sort({ 'history.date': 1 });
-
+    const priceHistory = await (PriceHistory as any).findOne({ company_id }).lean();
     if (!priceHistory) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Price history not found',
-        details: { company_id },
-      });
+      res.status(404).json({ success: false, code: 404, message: 'Price history not found', details: { company_id } });
       return;
     }
-
-    await setCache(cacheKey, priceHistory);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      period: '5d',
-      startDate,
-      endDate,
-      data: priceHistory,
-    });
+    const history = filterHistoryByRange((priceHistory.history || []) as any[], resolved).slice(0, limit);
+    const data = {
+      ...priceHistory,
+      history,
+      total_entries: history.length,
+      range: resolved.range,
+      start_date: resolved.startDate?.toISOString().slice(0, 10) ?? (history[0]?.date ? new Date(history[0].date).toISOString().slice(0, 10) : null),
+      end_date: resolved.endDate.toISOString().slice(0, 10),
+    };
+    await setCache(cacheKey, data, 300);
+    res.status(200).json({ success: true, code: 200, fromCache: false, data });
   } catch (error: any) {
     console.error('Get price history error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching price history',
-      errorId: `ERR-${Date.now()}`,
-    });
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching price history', errorId: `ERR-${Date.now()}` });
   }
 };
 
