@@ -53,7 +53,7 @@ All supported price-history endpoints accept the same UTC date filters:
 | Query | Meaning |
 |---|---|
 | `range=1d` | Current UTC calendar day |
-| `range=1w` | Today and the previous 6 calendar days |
+| `range=1w` | Latest five dates with actual observations for weekday-traded markets; seven calendar days for crypto and fuel-price histories |
 | `range=1m`, `3m`, `6m` | Calendar month ranges |
 | `range=ytd` | January 1 of the current UTC year through today |
 | `range=1y`, `2y`, `5y`, `10y`, `20y` | Calendar-year ranges |
@@ -67,7 +67,7 @@ GET /api/v1/forex/pairs/USDGHS/history?start_date=2026-05-20&end_date=2026-10-30
 
 Both custom dates are required in `YYYY-MM-DD` format. The API rejects invalid dates, future end dates, reversed date ranges, and requests that combine a range with custom dates. History records are returned oldest-first; the API does not manufacture missing daily observations. Use `limit` to cap returned records. Responses include the selected range, resolved date bounds, and record count while retaining resource-specific price/yield fields.
 
-The common query contract applies to forex, interbank forex, crypto asset history and coin-market history, equities, indices, commodities, GoldBod, bonds, individual pump brands, and average petrol/diesel histories.
+The common query contract applies to forex, interbank forex, crypto asset history and coin-market history, equities, indices, commodities, GoldBod, bonds, individual pump brands, and average petrol/diesel histories. For weekday-traded markets, `range=1w` selects the latest five UTC dates with actual observations (preserving all records on those dates); crypto and fuel-price histories retain a seven-calendar-day window.
 
 ## Authentication and authorization
 
