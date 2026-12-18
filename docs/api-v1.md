@@ -40,7 +40,7 @@ GET /api/v1/equities/companies/COMPANY_ID/prices/history?range=ytd
 GET /api/v1/commodities/gold/history?start_date=2026-05-20&end_date=2026-10-30
 ```
 
-Supported ranges are `1d`, `1w`, `1m`, `3m`, `6m`, `ytd`, `1y`, `2y`, `5y`, `10y`, `20y`, and `all`. Custom dates are inclusive and require both `start_date` and `end_date` in `YYYY-MM-DD` format. Do not combine `range` with custom dates. Future end dates and reversed/invalid dates return HTTP 400. Records are sorted oldest first and are not interpolated when a market did not publish a record on a date. Use `limit` to bound results.
+Supported ranges are `1d`, `1w`, `1m`, `3m`, `6m`, `ytd`, `1y`, `2y`, `5y`, `10y`, `20y`, and `all`. For weekday-traded markets (equities, indices, forex, interbank forex, commodities, GoldBod, and bond yields), `1w` returns all records from the latest five UTC dates that contain observations. For continuously traded or updated markets (crypto and fuel prices), `1w` remains the current day plus the previous six UTC calendar days. Custom dates are inclusive and require both `start_date` and `end_date` in `YYYY-MM-DD` format. Do not combine `range` with custom dates. Future end dates and reversed/invalid dates return HTTP 400. Records are sorted oldest first and are not interpolated when a market did not publish a record on a date. Use `limit` to bound results.
 
 ## API key lifecycle
 
