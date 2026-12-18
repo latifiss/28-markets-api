@@ -88,9 +88,10 @@ export const filterHistoryByAvailableDays = <T>(
   history: T[],
   getDate: (entry: T) => unknown,
   days = 5,
+  endExclusive?: Date,
 ): T[] => {
   const dated = history.map((entry) => ({ entry, date: new Date(getDate(entry) as any) }))
-    .filter((item) => !Number.isNaN(item.date.getTime()));
+    .filter((item) => !Number.isNaN(item.date.getTime()) && (!endExclusive || item.date < endExclusive));
   const availableDates = Array.from(new Set(dated.map(({ date }) => date.toISOString().slice(0, 10))))
     .sort((a, b) => b.localeCompare(a))
     .slice(0, Math.max(1, Math.floor(days)));
