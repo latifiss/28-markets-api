@@ -219,18 +219,24 @@ export const getBondYieldHistory = async (req: Request, res: Response): Promise<
     const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
     if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
     const max = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
+    const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
+    const cacheKey = `bond:${code}:history:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
+    const cached = await getCache(cacheKey);
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
     const history = (bond.yield_history || []).filter((point: any) => {
       const date = new Date(point.date);
       return !Number.isNaN(date.getTime()) && (!resolved.startDate || date >= resolved.startDate) && date < resolved.endExclusive;
     }).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
-    const data = history.slice(0, max);
-    res.status(200).json({ success: true, code: 200, data: {
+    const data = history.slice(0, limit);
+    const responseData = {
       code, name: bond.name, country: bond.country, term_to_maturity: bond.term_to_maturity, yield: bond.yield,
       yield_history: data, range: resolved.range,
       start_date: resolved.startDate?.toISOString().slice(0,10) ?? (data[0]?.date ? new Date(data[0].date).toISOString().slice(0,10) : null),
       end_date: resolved.endDate.toISOString().slice(0,10),
       pagination: { returned: data.length, total: history.length, truncated: history.length > data.length },
-    }});
+    };
+    await setCache(cacheKey, responseData, 300);
+    res.status(200).json({ success: true, code: 200, fromCache: false, data: responseData });
   } catch (error: any) {
     res.status(500).json({ success: false, code: 500, message: 'Unable to fetch yield history.', error: error.message });
   }
