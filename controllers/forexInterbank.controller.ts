@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
 import mongoose from 'mongoose';
 import ForexInterbank, { PriceHistory } from '../models/forexInterbank.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
@@ -550,107 +551,39 @@ export const getInterbankPair = async (
   }
 };
 
-export const getInterbankPairHistory = async (
-  req: Request<{ id: string }>,
-  res: Response,
-): Promise<void> => {
+export const getInterbankPairHistory = async (req: Request<{ id: string }>, res: Response): Promise<void> => {
   try {
     const id = paramToString(req.params.id);
-    
-    if (!mongoose.Types.ObjectId.isValid(id as string)) {
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Invalid ID format',
-        details: {
-          id,
-          expected: 'Valid MongoDB ObjectId',
-        },
-      });
-      return;
-    }
-
+    if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ success: false, code: 400, message: 'Invalid ID format' }); return; }
     const pair = await ForexInterbank.findById(id);
-    if (!pair) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Forex Interbank pair not found',
-        details: { id },
-      });
-      return;
-    }
-
-    const { limit = 100, days } = req.query;
-    const cacheKey = `forexinterbank:pricehistory:${pair.bankCode}:${days || 'all'}:${limit}`;
+    if (!pair) { res.status(404).json({ success: false, code: 404, message: 'Forex Interbank pair not found', details: { id } }); return; }
+    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
+    if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
+    const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
+    const cacheKey = `forexinterbank:pricehistory:${pair.bankCode}:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
     const cached = await getCache(cacheKey);
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
-
-    
-    let query: any = { bank_code: pair.bankCode };
-    
-    if (days) {
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - Number(days));
-      query['history.date'] = { $gte: startDate };
-    }
-
-    const priceHistory = await PriceHistory.aggregate([
-      { $match: { bank_code: pair.bankCode } },
-      { $unwind: '$history' },
-      ...(days ? [{ $match: { 'history.date': { $gte: new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000) } } }] : []),
-      { $sort: { 'history.date': -1 } },
-      { $limit: Number(limit) },
-      { $group: {
-        _id: '$_id',
-        bank_code: { $first: '$bank_code' },
-        history: { $push: '$history' },
-        createdAt: { $first: '$createdAt' },
-        updatedAt: { $first: '$updatedAt' }
-      }}
-    ]);
-
-    if (!priceHistory.length) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Price history not found',
-        details: { bankCode: pair.bankCode },
-      });
-      return;
-    }
-
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
+    const match: any = { bank_code: pair.bankCode };
+    const pipeline: any[] = [{ $match: match }, { $unwind: '$history' }];
+    const dateMatch: any = { $lt: resolved.endExclusive };
+    if (resolved.startDate) dateMatch.$gte = resolved.startDate;
+    pipeline.push({ $match: { 'history.date': dateMatch } }, { $sort: { 'history.date': 1 } }, { $limit: limit });
+    const docs = await PriceHistory.aggregate(pipeline);
+    const history = docs.map((doc: any) => doc.history);
     const result = {
-      code: pair.code,
-      bankCode: pair.bankCode,
-      bankName: pair.bankName,
-      ...priceHistory[0]
+      code: pair.code, bankCode: pair.bankCode, bankName: pair.bankName,
+      from_currency: pair.from_currency, from_code: pair.from_code, to_currency: pair.to_currency, to_code: pair.to_code,
+      buying_price: pair.buying_price, selling_price: pair.selling_price, midrate_price: pair.midrate_price,
+      buying_percentage_change: pair.buying_percentage_change, selling_percentage_change: pair.selling_percentage_change,
+      midrate_percentage_change: pair.midrate_percentage_change, history, total_entries: history.length,
+      range: resolved.range, start_date: resolved.startDate?.toISOString().slice(0,10) ?? (history[0]?.date ? new Date(history[0].date).toISOString().slice(0,10) : null),
+      end_date: resolved.endDate.toISOString().slice(0,10),
     };
-
     await setCache(cacheKey, result, 300);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      data: result,
-    });
+    res.status(200).json({ success: true, code: 200, fromCache: false, data: result });
   } catch (error: any) {
-    console.error('Get history error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching price history',
-      errorId: `ERR-${Date.now()}`,
-    });
+    console.error('Get interbank history error:', error);
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching price history', errorId: `ERR-${Date.now()}` });
   }
 };
 
