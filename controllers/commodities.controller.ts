@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
 import Commodity from '../models/commodity.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 import { publishCommodityUpdate } from '../lib/realtime/ws';
@@ -140,13 +141,24 @@ export const deleteCommodity = async (req: Request, res: Response): Promise<void
 
 export const getCommodityHistory = async (req: Request, res: Response): Promise<void> => {
   try {
-    const code = paramToString(req.params.code), period = String(req.query.period || 'all'), limit = req.query.limit;
-    const key = `commodity:pricehistory:${code}:${period}:${limit || 100}`;
+    const code = paramToString(req.params.code);
+    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
+    if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
+    const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
+    const key = `commodity:pricehistory:${code}:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
     const cached = await getCache(key);
     if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
     const commodity = await Commodity.findOne({ code });
     if (!commodity) { res.status(404).json({ success: false, code: 404, message: 'Commodity not found', details: { code } }); return; }
-    const data = { code, name: commodity.name, unit: commodity.unit, category: commodity.category, price: commodity.price, percentage_change: commodity.percentage_change, daily_change: commodity.daily_change, monthly_percentage_change: commodity.monthly_percentage_change, yearly_percentage_change: commodity.yearly_percentage_change, price_history: getHistory(commodity, period, limit), last_updated: commodity.last_updated };
+    const history = filterHistoryByRange((commodity.price_history || []) as any[], resolved).slice(0, limit);
+    const data = {
+      code, name: commodity.name, unit: commodity.unit, category: commodity.category, price: commodity.price,
+      percentage_change: commodity.percentage_change, daily_change: commodity.daily_change,
+      monthly_percentage_change: commodity.monthly_percentage_change, yearly_percentage_change: commodity.yearly_percentage_change,
+      price_history: history, total_entries: history.length, range: resolved.range,
+      start_date: resolved.startDate?.toISOString().slice(0,10) ?? (history[0]?.date ? new Date(history[0].date).toISOString().slice(0,10) : null),
+      end_date: resolved.endDate.toISOString().slice(0,10), last_updated: commodity.last_updated,
+    };
     await setCache(key, data, 300);
     res.status(200).json({ success: true, code: 200, fromCache: false, data });
   } catch (error: any) {
