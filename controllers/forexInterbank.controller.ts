@@ -571,7 +571,7 @@ export const getInterbankPairHistory = async (req: Request<{ id: string }>, res:
     const docs = await PriceHistory.aggregate(pipeline);
     const rawHistory = docs.map((doc: any) => doc.history);
     const history = resolved.range === '1w'
-      ? filterHistoryByAvailableDays(rawHistory, (point: any) => point.date, 5)
+      ? filterHistoryByAvailableDays(rawHistory, (point: any) => point.date, 5, resolved.endExclusive)
       : rawHistory;
     const result = {
       code: pair.code, bankCode: pair.bankCode, bankName: pair.bankName,
@@ -609,7 +609,7 @@ export const getInterbankPairHistoryByPeriod = async (req: Request<{ bankCode: s
     ]);
     const rawHistory = docs.map((doc: any) => doc.history);
     const history = resolved.range === '1w'
-      ? filterHistoryByAvailableDays(rawHistory, (point: any) => point.date, 5)
+      ? filterHistoryByAvailableDays(rawHistory, (point: any) => point.date, 5, resolved.endExclusive)
       : rawHistory;
     if (!history.length) { res.status(404).json({ success: false, code: 404, message: 'Price history not found', details: { bankCode } }); return; }
     const result = {
