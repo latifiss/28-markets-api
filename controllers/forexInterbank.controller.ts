@@ -587,116 +587,39 @@ export const getInterbankPairHistory = async (req: Request<{ id: string }>, res:
   }
 };
 
-export const getInterbankPairHistoryByPeriod = async (
-  req: Request<{ bankCode: string; period: string }>,
-  res: Response,
-): Promise<void> => {
+export const getInterbankPairHistoryByPeriod = async (req: Request<{ bankCode: string; period: string }>, res: Response): Promise<void> => {
   try {
     const { bankCode, period } = req.params;
-    const { limit = 100 } = req.query;
-
-    const validPeriods = ['1d', '1w', '1m', '3m', '6m', '1y', '5y', '10y', '20y', 'all'];
-    
-    if (!validPeriods.includes(period)) {
-      res.status(400).json({
-        success: false,
-        code: 400,
-        message: 'Invalid period. Must be one of: 1d, 1w, 1m, 3m, 6m, 1y, 5y, 10y, 20y, all',
-        details: { period },
-      });
-      return;
-    }
-
-    const cacheKey = `forexinterbank:pricehistory:${bankCode}:${period}:${limit}`;
-    const cached = await getCache(cacheKey);
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
-
     const pair = await ForexInterbank.findOne({ bankCode });
-    if (!pair) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Forex Interbank pair not found',
-        details: { bankCode },
-      });
-      return;
-    }
-
-    const startDate = getDateRange(period);
-    
-    let query: any = { bank_code: bankCode };
-    
-    if (startDate) {
-      query['history.date'] = { $gte: startDate };
-    }
-
-    const priceHistory = await PriceHistory.aggregate([
-      { $match: { bank_code: bankCode } },
-      { $unwind: '$history' },
-      ...(startDate ? [{ $match: { 'history.date': { $gte: startDate } } }] : []),
-      { $sort: { 'history.date': -1 } },
-      { $limit: Number(limit) },
-      { $group: {
-        _id: '$_id',
-        bank_code: { $first: '$bank_code' },
-        history: { $push: '$history' },
-        createdAt: { $first: '$createdAt' },
-        updatedAt: { $first: '$updatedAt' }
-      }}
+    if (!pair) { res.status(404).json({ success: false, code: 404, message: 'Forex Interbank pair not found', details: { bankCode } }); return; }
+    const resolved = resolveHistoryDateRange({ ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : period) } as Record<string, unknown>);
+    if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
+    const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
+    const cacheKey = `forexinterbank:pricehistory:${bankCode}:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
+    const cached = await getCache(cacheKey);
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
+    const dateMatch: any = { $lt: resolved.endExclusive };
+    if (resolved.startDate) dateMatch.$gte = resolved.startDate;
+    const docs = await PriceHistory.aggregate([
+      { $match: { bank_code: bankCode } }, { $unwind: '$history' },
+      { $match: { 'history.date': dateMatch } }, { $sort: { 'history.date': 1 } }, { $limit: limit },
     ]);
-
-    if (!priceHistory.length) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Price history not found',
-        details: { bankCode },
-      });
-      return;
-    }
-
+    const history = docs.map((doc: any) => doc.history);
+    if (!history.length) { res.status(404).json({ success: false, code: 404, message: 'Price history not found', details: { bankCode } }); return; }
     const result = {
-      code: pair.code,
-      bankCode: pair.bankCode,
-      bankName: pair.bankName,
-      from_currency: pair.from_currency,
-      from_code: pair.from_code,
-      to_currency: pair.to_currency,
-      to_code: pair.to_code,
-      buying_price: pair.buying_price,
-      selling_price: pair.selling_price,
-      midrate_price: pair.midrate_price,
-      buying_percentage_change: pair.buying_percentage_change,
-      selling_percentage_change: pair.selling_percentage_change,
-      midrate_percentage_change: pair.midrate_percentage_change,
-      period,
-      ...priceHistory[0]
+      code: pair.code, bankCode: pair.bankCode, bankName: pair.bankName,
+      from_currency: pair.from_currency, from_code: pair.from_code, to_currency: pair.to_currency, to_code: pair.to_code,
+      buying_price: pair.buying_price, selling_price: pair.selling_price, midrate_price: pair.midrate_price,
+      buying_percentage_change: pair.buying_percentage_change, selling_percentage_change: pair.selling_percentage_change,
+      midrate_percentage_change: pair.midrate_percentage_change, history, total_entries: history.length,
+      range: resolved.range, start_date: resolved.startDate?.toISOString().slice(0,10) ?? new Date(history[0].date).toISOString().slice(0,10),
+      end_date: resolved.endDate.toISOString().slice(0,10),
     };
-
     await setCache(cacheKey, result, 300);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      data: result,
-    });
+    res.status(200).json({ success: true, code: 200, fromCache: false, data: result });
   } catch (error: any) {
-    console.error('Get history by period error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching price history by period',
-      errorId: `ERR-${Date.now()}`,
-    });
+    console.error('Get interbank history by period error:', error);
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching price history by period', errorId: `ERR-${Date.now()}` });
   }
 };
 
