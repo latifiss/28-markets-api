@@ -15,7 +15,7 @@ const parseDate = (value: unknown): Date | null => {
 };
 
 const addUtcMonths = (date: Date, months: number): Date => {
-  const result = new Date(date);
+  const result = new Date(date.getTime());
   const day = result.getUTCDate();
   result.setUTCDate(1);
   result.setUTCMonth(result.getUTCMonth() + months);
@@ -68,7 +68,7 @@ export const resolveHistoryDateRange = (query: Record<string, unknown>): Resolve
 
 export const filterHistoryByRange = <T extends { date: unknown }>(history: T[], resolved: ResolvedHistoryRange): T[] =>
   history.filter((entry) => {
-    const date = new Date(entry.date as string | number | Date);
+    const date = new Date(entry.date as any);
     return !Number.isNaN(date.getTime()) &&
       (!resolved.startDate || date >= resolved.startDate) &&
       date < resolved.endExclusive;
