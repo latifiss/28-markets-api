@@ -1790,162 +1790,20 @@ export const getCompanyPriceHistoryByLast1Year = async (req: Request, res: Respo
   await getCompanyPriceHistory(historyRequest, res);
 };;
 
-export const getCompanyPriceHistoryByLast2Years = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
-  try {
-    const { company_id } = req.params;
-    const endDate = new Date();
-    const startDate = new Date(
-      endDate.getTime() - 2 * 365 * 24 * 60 * 60 * 1000,
-    );
-
-    const cacheKey = `equity:priceHistory:company:${company_id}:2y`;
-    const cached = await getCache(cacheKey);
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
-
-    const priceHistory = await (PriceHistory as any).findOne(
-      { company_id },
-      {
-        company_id: 1,
-        company_name: 1,
-        ticker_symbol: 1,
-        history: {
-          $filter: {
-            input: '$history',
-            as: 'entry',
-            cond: {
-              $and: [
-                { $gte: ['$$entry.date', startDate] },
-                { $lte: ['$$entry.date', endDate] },
-              ],
-            },
-          },
-        },
-      },
-    ).sort({ 'history.date': 1 });
-
-    if (!priceHistory) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Price history not found',
-        details: { company_id },
-      });
-      return;
-    }
-
-    await setCache(cacheKey, priceHistory, 14400);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      period: '2y',
-      startDate,
-      endDate,
-      data: priceHistory,
-    });
-  } catch (error: any) {
-    console.error('Get 2 years price history error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching 2 years price history',
-      errorId: `ERR-${Date.now()}`,
-    });
-  }
-};
+export const getCompanyPriceHistoryByLast2Years = async (req: Request, res: Response): Promise<void> => {
+  const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : '2y') } } as Request;
+  await getCompanyPriceHistory(historyRequest, res);
+};;
 
 export const getCompanyPriceHistoryByLast5Years = async (req: Request, res: Response): Promise<void> => {
   const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : '5y') } } as Request;
   await getCompanyPriceHistory(historyRequest, res);
 };;
 
-export const getCompanyPriceHistoryByLast10Years = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
-  try {
-    const { company_id } = req.params;
-    const endDate = new Date();
-    const startDate = new Date(
-      endDate.getTime() - 10 * 365 * 24 * 60 * 60 * 1000,
-    );
-
-    const cacheKey = `equity:priceHistory:company:${company_id}:10y`;
-    const cached = await getCache(cacheKey);
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
-
-    const priceHistory = await (PriceHistory as any).findOne(
-      { company_id },
-      {
-        company_id: 1,
-        company_name: 1,
-        ticker_symbol: 1,
-        history: {
-          $filter: {
-            input: '$history',
-            as: 'entry',
-            cond: {
-              $and: [
-                { $gte: ['$$entry.date', startDate] },
-                { $lte: ['$$entry.date', endDate] },
-              ],
-            },
-          },
-        },
-      },
-    ).sort({ 'history.date': 1 });
-
-    if (!priceHistory) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Price history not found',
-        details: { company_id },
-      });
-      return;
-    }
-
-    await setCache(cacheKey, priceHistory, 43200);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      period: '10y',
-      startDate,
-      endDate,
-      data: priceHistory,
-    });
-  } catch (error: any) {
-    console.error('Get 10 years price history error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching 10 years price history',
-      errorId: `ERR-${Date.now()}`,
-    });
-  }
-};
+export const getCompanyPriceHistoryByLast10Years = async (req: Request, res: Response): Promise<void> => {
+  const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : '10y') } } as Request;
+  await getCompanyPriceHistory(historyRequest, res);
+};;
 
 export const getCompanyAllTimePriceHistory = async (req: Request, res: Response): Promise<void> => {
   const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : 'all') } } as Request;
