@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
+import { resolveHistoryDateRange } from '../utils/historyDateRange';
 import Goldbod, { PriceHistory } from '../models/golbod.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 
