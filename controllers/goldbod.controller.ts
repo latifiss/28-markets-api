@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
 import Goldbod, { PriceHistory } from '../models/golbod.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 
@@ -226,58 +227,27 @@ export const updatePriceHistory = async (req: Request, res: Response): Promise<v
 
 export const getPriceHistory = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { limit = 100, days = 5 } = req.query;
-    const cacheKey = `goldbod:price-history:limit=${limit}:days=${days}`;
-    
+    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
+    if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
+    const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
+    const cacheKey = `goldbod:price-history:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
     const cached = await getCache(cacheKey);
-    if (cached) {
-      res.status(200).json(cached);
-      return;
-    }
-
-    let query: any = { goldbod_id: 'goldbod' };
-    
-    if (days) {
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - Number(days));
-      query['history.date'] = { $gte: startDate };
-    }
-
-    const priceHistory = await PriceHistory.aggregate([
-      { $match: { goldbod_id: 'goldbod' } },
-      { $unwind: '$history' },
-      ...(days ? [{ $match: { 'history.date': { $gte: new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000) } } }] : []),
-      { $sort: { 'history.date': -1 } },
-      { $limit: Number(limit) },
-      { $group: {
-        _id: '$_id',
-        goldbod_id: { $first: '$goldbod_id' },
-        history: { $push: '$history' },
-        createdAt: { $first: '$createdAt' },
-        updatedAt: { $first: '$updatedAt' }
-      }}
-    ]);
-
-    if (!priceHistory.length) {
-      res.status(404).json({ message: 'Price history not found' });
-      return;
-    }
-
-    const result = priceHistory[0];
+    if (cached) { res.status(200).json(cached); return; }
+    const pipeline: any[] = [{ $match: { goldbod_id: 'goldbod' } }, { $unwind: '$history' }];
+    const dateMatch: any = { $lt: resolved.endExclusive };
+    if (resolved.startDate) dateMatch.$gte = resolved.startDate;
+    pipeline.push({ $match: { 'history.date': dateMatch } }, { $sort: { 'history.date': 1 } }, { $limit: limit });
+    const docs = await PriceHistory.aggregate(pipeline);
+    const history = docs.map((doc: any) => doc.history);
+    if (!history.length) { res.status(404).json({ success: false, code: 404, message: 'Price history not found' }); return; }
+    const result = {
+      goldbod_id: 'goldbod', total_entries: history.length, history,
+      range: resolved.range, start_date: resolved.startDate?.toISOString().slice(0,10) ?? new Date(history[0].date).toISOString().slice(0,10),
+      end_date: resolved.endDate.toISOString().slice(0,10),
+    };
     await setCache(cacheKey, result, 300);
-    
-    res.status(200).json({
-      goldbod_id: result.goldbod_id,
-      total_entries: result.history.length,
-      history: result.history,
-      metadata: {
-        limit: Number(limit),
-        days: Number(days),
-      }
-    });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
+    res.status(200).json(result);
+  } catch (error: any) { res.status(500).json({ error: error.message }); }
 };
 
 export const getLatestPriceHistory = async (req: Request, res: Response): Promise<void> => {
