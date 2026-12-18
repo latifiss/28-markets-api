@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
 import Forex, { PriceHistory } from '../models/forex.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 import { publishForexUpdate } from '../lib/realtime/ws';
@@ -398,75 +399,28 @@ export const deleteForex = async (req: Request, res: Response): Promise<void> =>
 export const getForexHistory = async (req: Request, res: Response): Promise<void> => {
   try {
     const code = paramToString(req.params.code);
-    const { period = '5d', limit = 100 } = req.query;
-
-    const cacheKey = `forex:pricehistory:${code}:${period}:${limit}`;
+    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
+    if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
+    const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
+    const cacheKey = `forex:pricehistory:${code}:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
     const cached = await getCache(cacheKey);
-    if (cached) {
-      res.status(200).json({
-        success: true,
-        code: 200,
-        fromCache: true,
-        data: cached,
-      });
-      return;
-    }
-
+    if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
     const forex = await Forex.findOne({ code });
-    if (!forex) {
-      res.status(404).json({
-        success: false,
-        code: 404,
-        message: 'Forex pair not found',
-        details: { code },
-      });
-      return;
-    }
-
-    const startDate = getDateRange(period as string);
-    
-    let query: any = { forex_code: code };
-    
-    if (startDate) {
-      query['history.date'] = { $gte: startDate };
-    }
-
-    const embeddedHistory = (forex.price_history || []).filter((entry: any) =>
-      !startDate || new Date(entry.date) >= startDate
-    ).sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())
-      .slice(0, Math.max(1, Number(limit)));
-
+    if (!forex) { res.status(404).json({ success: false, code: 404, message: 'Forex pair not found', details: { code } }); return; }
+    const history = filterHistoryByRange((forex.price_history || []) as any[], resolved).slice(0, limit);
     const result = {
-      code: forex.code,
-      name: forex.name,
-      from_currency: forex.from_currency,
-      from_code: forex.from_code,
-      to_currency: forex.to_currency,
-      to_code: forex.to_code,
-      currentPrice: forex.currentPrice,
-      percentage_change: forex.percentage_change,
-      monthly_change: forex.monthly_change,
-      yearly_change: forex.yearly_change,
-      price_history: embeddedHistory,
-      last_updated: forex.last_updated,
+      code: forex.code, name: forex.name, from_currency: forex.from_currency, from_code: forex.from_code,
+      to_currency: forex.to_currency, to_code: forex.to_code, currentPrice: forex.currentPrice,
+      percentage_change: forex.percentage_change, monthly_change: forex.monthly_change,
+      yearly_change: forex.yearly_change, price_history: history, total_entries: history.length,
+      range: resolved.range, start_date: resolved.startDate?.toISOString().slice(0, 10) ?? (history[0]?.date ? new Date(history[0].date).toISOString().slice(0,10) : null),
+      end_date: resolved.endDate.toISOString().slice(0, 10), last_updated: forex.last_updated,
     };
-
     await setCache(cacheKey, result, 300);
-
-    res.status(200).json({
-      success: true,
-      code: 200,
-      fromCache: false,
-      data: result,
-    });
+    res.status(200).json({ success: true, code: 200, fromCache: false, data: result });
   } catch (error: any) {
-    console.error('Get history error:', error);
-    res.status(500).json({
-      success: false,
-      code: 500,
-      message: 'Internal server error fetching price history',
-      errorId: `ERR-${Date.now()}`,
-    });
+    console.error('Get forex history error:', error);
+    res.status(500).json({ success: false, code: 500, message: 'Internal server error fetching price history', errorId: `ERR-${Date.now()}` });
   }
 };
 
