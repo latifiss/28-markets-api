@@ -92,12 +92,17 @@ export const createPump = async (req: Request, res: Response): Promise<void> => 
           Number.isFinite(entry.petrol_price) && entry.petrol_price >= 0 &&
           Number.isFinite(entry.diesel_price) && entry.diesel_price >= 0)
       : [];
-    if (!history.length) {
-      history.push({ date: timestamp, petrol_price: Number(body.petrol_price), diesel_price: Number(body.diesel_price) });
-    }
     history.sort((a: any, b: any) => a.date.getTime() - b.date.getTime());
-    const latest = history[history.length - 1];
-    const previous = history.length > 1 ? history[history.length - 2] : undefined;
+    const previous = history.length ? history[history.length - 1] : undefined;
+    const currentPetrolPrice = Number(body.petrol_price);
+    const currentDieselPrice = Number(body.diesel_price);
+    const latestHistory = history[history.length - 1];
+    if (!latestHistory ||
+        latestHistory.date.getTime() !== timestamp.getTime() ||
+        latestHistory.petrol_price !== currentPetrolPrice ||
+        latestHistory.diesel_price !== currentDieselPrice) {
+      history.push({ date: timestamp, petrol_price: currentPetrolPrice, diesel_price: currentDieselPrice });
+    }
 
     const pump = await Pump.create({
       code: String(body.code).trim().toUpperCase(),
@@ -106,11 +111,11 @@ export const createPump = async (req: Request, res: Response): Promise<void> => 
       petrol_code: body.petrol_code || 'PMS',
       petrol_price: Number(body.petrol_price),
       petrol_unit: body.petrol_unit || 'litre',
-      petrol_price_percentage_change: percentageChange(latest.petrol_price, previous?.petrol_price),
+      petrol_price_percentage_change: percentageChange(currentPetrolPrice, previous?.petrol_price),
       diesel_code: body.diesel_code || 'AGO',
       diesel_price: Number(body.diesel_price),
       diesel_unit: body.diesel_unit || 'litre',
-      diesel_price_percentage_change: percentageChange(latest.diesel_price, previous?.diesel_price),
+      diesel_price_percentage_change: percentageChange(currentDieselPrice, previous?.diesel_price),
       currency: body.currency || 'GHS',
       price_history: history,
       last_updated: timestamp,
@@ -232,7 +237,10 @@ const getAveragePriceByDate = async (
       const [result] = await Pump.aggregate([
         { $unwind: '$price_history' },
         { $match: { 'price_history.date': { $gte: date, $lt: nextDate }, ['price_history.' + field]: { $exists: true, $type: 'number' } } },
-        { $group: { _id: null, average_price: { $avg: '$price_history.' + field }, brand_count: { $sum: 1 } } },
+        { $sort: { 'price_history.date': 1 } },
+        // Reduce multiple same-day scraper snapshots to one latest price per brand.
+        { $group: { _id: '$brand_code', price: { $last: '$price_history.' + field } } },
+        { $group: { _id: null, average_price: { $avg: '$price' }, brand_count: { $sum: 1 } } },
         { $project: { _id: 0, average_price: { $round: ['$average_price', 4] }, brand_count: 1 } },
       ]);
       return result || { average_price: null, brand_count: 0 };
