@@ -12,6 +12,7 @@ import treasuryRoutes from '../treasury.routes';
 import bondsRoutes from '../bonds.routes';
 import stockRoutes from '../stocks.routes';
 import eventRoutes from '../event.routes';
+import pumpRoutes from '../pumps.routes';
 
 const router = express.Router();
 
@@ -31,6 +32,10 @@ router.get('/', (_req, res) => {
       '/api/v1/commodities',
       '/api/v1/commodities/:code/prices/history',
       '/api/v1/gold/prices',
+      '/api/v1/pumps',
+      '/api/v1/pumps/brands',
+      '/api/v1/pumps/averages/petrol?date=YYYY-MM-DD',
+      '/api/v1/pumps/averages/diesel?date=YYYY-MM-DD',
       '/api/v1/economic-indicators',
       '/api/v1/economic-data',
       '/api/v1/economy',
@@ -54,9 +59,9 @@ router.use('/forex/pairs', forexRoutes);
 router.use('/forex/interbank-pairs', forexInterbankRoutes);
 router.use('/commodities', commodityRoutes);
 router.use('/gold/prices', goldbodRoutes);
+router.use('/pumps', pumpRoutes);
 router.use('/economic-indicators', economicRoutes);
 router.use('/economic-data', economicRoutes);
-// Legacy alias retained for existing clients.
 router.use('/economy', economicRoutes);
 router.use('/treasury/bonds', treasuryRoutes);
 router.use('/bonds', bondsRoutes);
