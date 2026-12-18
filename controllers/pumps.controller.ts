@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { resolveHistoryDateRange } from '../utils/historyDateRange';
 import Pump from '../models/pump.model';
 import { deleteCacheByPattern, getOrSetCache } from '../lib/cache';
 
@@ -276,83 +277,6 @@ export const getAverageDieselPriceByDate = (req: Request, res: Response) =>
   getAveragePriceByDate(req, res, 'diesel_price', 'diesel');
 
 
-type PumpHistoryRange = '1w' | '1m' | '3m' | '6m' | 'ytd' | '1y' | 'all';
-
-const validHistoryRanges: PumpHistoryRange[] = ['1w', '1m', '3m', '6m', 'ytd', '1y', 'all'];
-
-const shiftUtcMonth = (date: Date, months: number): Date => {
-  const result = new Date(date);
-  const originalDay = result.getUTCDate();
-  result.setUTCDate(1);
-  result.setUTCMonth(result.getUTCMonth() + months);
-  const lastDay = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)).getUTCDate();
-  result.setUTCDate(Math.min(originalDay, lastDay));
-  return result;
-};
-
-const resolvePumpHistoryRange = (
-  query: Request['query'],
-): { range: PumpHistoryRange | 'custom'; startDate: Date | null; endDate: Date; error?: string } => {
-  const today = new Date();
-  const endDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
-  const rangeValue = typeof query.range === 'string' ? query.range : undefined;
-  const startValue = query.start_date;
-  const endValue = query.end_date;
-
-  if (startValue !== undefined || endValue !== undefined) {
-    if (rangeValue !== undefined) {
-      return { range: 'custom', startDate: null, endDate, error: 'Use either range or start_date/end_date, not both' };
-    }
-    if (typeof startValue !== 'string' || typeof endValue !== 'string') {
-      return { range: 'custom', startDate: null, endDate, error: 'Both start_date and end_date are required in YYYY-MM-DD format' };
-    }
-    const startDate = normalizeDate(startValue);
-    const customEndDate = normalizeDate(endValue);
-    if (!startDate || !customEndDate) {
-      return { range: 'custom', startDate: null, endDate, error: 'start_date and end_date must be valid dates in YYYY-MM-DD format' };
-    }
-    if (startDate > customEndDate) {
-      return { range: 'custom', startDate: null, endDate, error: 'start_date must be on or before end_date' };
-    }
-    if (customEndDate > endDate) {
-      return { range: 'custom', startDate: null, endDate, error: 'end_date cannot be in the future' };
-    }
-    return { range: 'custom', startDate, endDate: customEndDate };
-  }
-
-  if (!rangeValue || !validHistoryRanges.includes(rangeValue as PumpHistoryRange)) {
-    return { range: 'all', startDate: null, endDate, error: 'Provide range=1w|1m|3m|6m|ytd|1y|all or both start_date and end_date' };
-  }
-
-  const range = rangeValue as PumpHistoryRange;
-  let startDate: Date | null = null;
-  switch (range) {
-    case '1w':
-      startDate = new Date(endDate);
-      startDate.setUTCDate(startDate.getUTCDate() - 6);
-      break;
-    case '1m':
-      startDate = shiftUtcMonth(endDate, -1);
-      break;
-    case '3m':
-      startDate = shiftUtcMonth(endDate, -3);
-      break;
-    case '6m':
-      startDate = shiftUtcMonth(endDate, -6);
-      break;
-    case 'ytd':
-      startDate = new Date(Date.UTC(endDate.getUTCFullYear(), 0, 1));
-      break;
-    case '1y':
-      startDate = shiftUtcMonth(endDate, -12);
-      break;
-    case 'all':
-      startDate = null;
-      break;
-  }
-  return { range, startDate, endDate };
-};
-
 const getAveragePriceHistory = async (
   req: Request,
   res: Response,
@@ -360,7 +284,7 @@ const getAveragePriceHistory = async (
   label: 'petrol' | 'diesel',
 ): Promise<void> => {
   try {
-    const resolved = resolvePumpHistoryRange(req.query);
+    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
     if (resolved.error) {
       res.status(400).json({
         success: false,
