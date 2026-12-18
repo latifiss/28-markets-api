@@ -1793,7 +1793,7 @@ export const getCompanyPriceHistoryByLast1Year = async (req: Request, res: Respo
 export const getCompanyPriceHistoryByLast2Years = async (req: Request, res: Response): Promise<void> => {
   const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : '2y') } } as Request;
   await getCompanyPriceHistory(historyRequest, res);
-};;
+};;;
 
 export const getCompanyPriceHistoryByLast5Years = async (req: Request, res: Response): Promise<void> => {
   const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : '5y') } } as Request;
@@ -1803,7 +1803,7 @@ export const getCompanyPriceHistoryByLast5Years = async (req: Request, res: Resp
 export const getCompanyPriceHistoryByLast10Years = async (req: Request, res: Response): Promise<void> => {
   const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : '10y') } } as Request;
   await getCompanyPriceHistory(historyRequest, res);
-};;
+};;;
 
 export const getCompanyAllTimePriceHistory = async (req: Request, res: Response): Promise<void> => {
   const historyRequest = { ...req, query: { ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : 'all') } } as Request;
