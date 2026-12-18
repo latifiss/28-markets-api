@@ -224,7 +224,7 @@ export const getBondYieldHistory = async (req: Request, res: Response): Promise<
     if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
     const allHistory = (bond.yield_history || []) as any[];
     const history = resolved.range === '1w'
-      ? filterHistoryByAvailableDays(allHistory, (point) => point.date, 5)
+      ? filterHistoryByAvailableDays(allHistory, (point) => point.date, 5, resolved.endExclusive)
       : allHistory.filter((point: any) => {
           const date = new Date(point.date);
           return !Number.isNaN(date.getTime()) && (!resolved.startDate || date >= resolved.startDate) && date < resolved.endExclusive;
