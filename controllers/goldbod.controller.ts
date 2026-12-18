@@ -240,7 +240,7 @@ export const getPriceHistory = async (req: Request, res: Response): Promise<void
     const docs = await PriceHistory.aggregate(pipeline);
     const rawHistory = docs.map((doc: any) => doc.history);
     const history = resolved.range === '1w'
-      ? filterHistoryByAvailableDays(rawHistory, (point: any) => point.date, 5)
+      ? filterHistoryByAvailableDays(rawHistory, (point: any) => point.date, 5, resolved.endExclusive)
       : rawHistory;
     if (!history.length) { res.status(404).json({ success: false, code: 404, message: 'Price history not found' }); return; }
     const result = {
