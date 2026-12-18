@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { resolveHistoryDateRange } from '../utils/historyDateRange';
+import { resolveHistoryDateRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import Bond from '../models/bond.model';
 import { getCache, setCache, deleteCacheByPattern } from '../lib/cache';
 
@@ -222,10 +222,13 @@ export const getBondYieldHistory = async (req: Request, res: Response): Promise<
     const cacheKey = `bond:${code}:history:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
     const cached = await getCache(cacheKey);
     if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
-    const history = (bond.yield_history || []).filter((point: any) => {
-      const date = new Date(point.date);
-      return !Number.isNaN(date.getTime()) && (!resolved.startDate || date >= resolved.startDate) && date < resolved.endExclusive;
-    }).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const allHistory = (bond.yield_history || []) as any[];
+    const history = resolved.range === '1w'
+      ? filterHistoryByAvailableDays(allHistory, (point) => point.date, 5)
+      : allHistory.filter((point: any) => {
+          const date = new Date(point.date);
+          return !Number.isNaN(date.getTime()) && (!resolved.startDate || date >= resolved.startDate) && date < resolved.endExclusive;
+        }).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
     const data = history.slice(0, limit);
     const responseData = {
       code, name: bond.name, country: bond.country, term_to_maturity: bond.term_to_maturity, yield: bond.yield,
