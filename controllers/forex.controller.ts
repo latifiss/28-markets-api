@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { resolveHistoryDateRange, filterHistoryByRange } from '../utils/historyDateRange';
+import { resolveHistoryDateRange, filterHistoryByRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import Forex, { PriceHistory } from '../models/forex.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 import { publishForexUpdate } from '../lib/realtime/ws';
@@ -407,7 +407,10 @@ export const getForexHistory = async (req: Request, res: Response): Promise<void
     if (cached) { res.status(200).json({ success: true, code: 200, fromCache: true, data: cached }); return; }
     const forex = await Forex.findOne({ code });
     if (!forex) { res.status(404).json({ success: false, code: 404, message: 'Forex pair not found', details: { code } }); return; }
-    const history = filterHistoryByRange((forex.price_history || []) as any[], resolved).slice(0, limit);
+    const allHistory = (forex.price_history || []) as any[];
+    const history = (resolved.range === '1w'
+      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5)
+      : filterHistoryByRange(allHistory, resolved)).slice(0, limit);
     const result = {
       code: forex.code, name: forex.name, from_currency: forex.from_currency, from_code: forex.from_code,
       to_currency: forex.to_currency, to_code: forex.to_code, currentPrice: forex.currentPrice,
