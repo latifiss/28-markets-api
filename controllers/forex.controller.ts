@@ -669,12 +669,17 @@ export const getForexHistoryByPeriod = async (req: Request, res: Response): Prom
     const forex = await Forex.findOne({ code });
     if (!forex) { res.status(404).json({ success: false, code: 404, message: 'Forex pair not found', details: { code } }); return; }
     const dateMatch: any = { $lt: resolved.endExclusive };
-    if (resolved.startDate) dateMatch.$gte = resolved.startDate;
-    const docs = await PriceHistory.aggregate([
+    if (resolved.startDate && resolved.range !== '1w') dateMatch.$gte = resolved.startDate;
+    const pipeline: any[] = [
       { $match: { forex_code: code } }, { $unwind: '$history' },
-      { $match: { 'history.date': dateMatch } }, { $sort: { 'history.date': 1 } }, { $limit: limit },
-    ]);
-    const history = docs.map((doc: any) => doc.history);
+      { $match: { 'history.date': dateMatch } }, { $sort: { 'history.date': 1 } },
+    ];
+    if (resolved.range !== '1w') pipeline.push({ $limit: limit });
+    const docs = await PriceHistory.aggregate(pipeline);
+    const rawHistory = docs.map((doc: any) => doc.history);
+    const history = resolved.range === '1w'
+      ? filterHistoryByAvailableDays(rawHistory, (point: any) => point.date, 5, resolved.endExclusive).slice(0, limit)
+      : rawHistory;
     if (!history.length) { res.status(404).json({ success: false, code: 404, message: 'Price history not found', details: { code } }); return; }
     const result = {
       code: forex.code, name: forex.name, from_currency: forex.from_currency, from_code: forex.from_code,
