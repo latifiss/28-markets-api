@@ -9,6 +9,8 @@ import {
   getPumpPriceHistory,
   getAveragePetrolPriceByDate,
   getAverageDieselPriceByDate,
+  getAveragePetrolPriceHistory,
+  getAverageDieselPriceHistory,
 } from '../controllers/pumps.controller';
 
 const router = express.Router();
@@ -17,6 +19,8 @@ const router = express.Router();
 router.get('/brands', getPumpBrands);
 router.get('/averages/petrol', getAveragePetrolPriceByDate);
 router.get('/averages/diesel', getAverageDieselPriceByDate);
+router.get('/averages/petrol/history', getAveragePetrolPriceHistory);
+router.get('/averages/diesel/history', getAverageDieselPriceHistory);
 router.get('/', getAllPumps);
 router.post('/', createPump);
 router.get('/:brand_code/history', getPumpPriceHistory);
