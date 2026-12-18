@@ -325,7 +325,7 @@ export const getIndexHistory = async (req: Request, res: Response): Promise<void
     if (!index) { res.status(404).json({ success: false, code: 404, message: 'Index not found', details: { code } }); return; }
     const allHistory = (index.price_history || []) as any[];
     const history = (resolved.range === '1w'
-      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5)
+      ? filterHistoryByAvailableDays(allHistory, (entry) => entry.date, 5, resolved.endExclusive)
       : filterHistoryByRange(allHistory, resolved)).slice(0, limit);
     const result = {
       code: index.code, name: index.name, price_history: history, total_entries: history.length,
