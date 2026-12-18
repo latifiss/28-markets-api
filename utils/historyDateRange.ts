@@ -1,4 +1,4 @@
-export type HistoryRange = '1d' | '1w' | '1m' | '3m' | '6m' | 'ytd' | '1y' | '2y' | '5y' | '10y' | 'all';
+export type HistoryRange = '1d' | '5d' | '1w' | '1m' | '3m' | '6m' | 'ytd' | '1y' | '2y' | '5y' | '10y' | '20y' | 'all';
 
 export interface ResolvedHistoryRange {
   range: HistoryRange | 'custom';
@@ -47,11 +47,12 @@ export const resolveHistoryDateRange = (query: Record<string, unknown>): Resolve
     startDate = parsedStart;
     endDate = parsedEnd;
   } else if (rangeValue !== undefined) {
-    const allowed: HistoryRange[] = ['1d', '1w', '1m', '3m', '6m', 'ytd', '1y', '2y', '5y', '10y', 'all'];
-    if (!allowed.includes(rangeValue as HistoryRange)) return { range: 'all', startDate: null, endDate: today, endExclusive: new Date(today.getTime() + 86400000), error: 'Invalid range. Use 1d, 1w, 1m, 3m, 6m, ytd, 1y, 2y, 5y, 10y or all' };
+    const allowed: HistoryRange[] = ['1d', '5d', '1w', '1m', '3m', '6m', 'ytd', '1y', '2y', '5y', '10y', '20y', 'all'];
+    if (!allowed.includes(rangeValue as HistoryRange)) return { range: 'all', startDate: null, endDate: today, endExclusive: new Date(today.getTime() + 86400000), error: 'Invalid range. Use 1d, 5d, 1w, 1m, 3m, 6m, ytd, 1y, 2y, 5y, 10y, 20y or all' };
     range = rangeValue as HistoryRange;
     switch (range) {
       case '1d': startDate = today; break;
+      case '5d': startDate = new Date(today.getTime() - 4 * 86400000); break;
       case '1w': startDate = new Date(today.getTime() - 6 * 86400000); break;
       case '1m': startDate = addUtcMonths(today, -1); break;
       case '3m': startDate = addUtcMonths(today, -3); break;
@@ -61,6 +62,7 @@ export const resolveHistoryDateRange = (query: Record<string, unknown>): Resolve
       case '2y': startDate = addUtcMonths(today, -24); break;
       case '5y': startDate = addUtcMonths(today, -60); break;
       case '10y': startDate = addUtcMonths(today, -120); break;
+      case '20y': startDate = addUtcMonths(today, -240); break;
       case 'all': startDate = null; break;
     }
   }
