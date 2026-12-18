@@ -1731,7 +1731,7 @@ export const updatePriceHistory = async (
 export const getCompanyPriceHistory = async (req: Request, res: Response): Promise<void> => {
   try {
     const { company_id } = req.params;
-    const resolved = resolveHistoryDateRange(req.query as Record<string, unknown>);
+    const resolved = resolveHistoryDateRange({ ...req.query, range: req.query.range ?? (req.query.start_date || req.query.end_date ? undefined : req.params.period) } as Record<string, unknown>);
     if (resolved.error) { res.status(400).json({ success: false, code: 400, message: resolved.error }); return; }
     const limit = Math.min(100000, Math.max(1, Number(req.query.limit) || 100000));
     const cacheKey = `equity:priceHistory:company:${company_id}:${resolved.range}:${resolved.startDate?.toISOString() || 'all'}:${resolved.endDate.toISOString()}:${limit}`;
