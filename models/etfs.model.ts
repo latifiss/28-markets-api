@@ -5,7 +5,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IETFPriceHistoryPoint { date: Date; price: number; nav?: number; volume?: number; percentage_change?: number; }
 export interface IETF extends Document {
-  code: string; name: string; country: string; country_code?: string; issuer: string; category: string; currency: string;
+  code: string; name: string; country: string; country_code?: string; region?: string; issuer: string; category: string; currency: string;
   exchange?: string; exchange_code?: string; tracking_index?: string; price: number; nav?: number;
   price_date: Date; previous_price?: number; percentage_change?: number; expense_ratio?: number;
   assets_under_management?: number; average_daily_volume?: number; shares_outstanding?: number;
