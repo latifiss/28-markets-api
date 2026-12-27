@@ -99,6 +99,7 @@ export const createEconomicObservation = async (req: Request, res: Response): Pr
     const observation = await EconomicObservation.create({
       ...req.body,
       country: req.body.country || DEFAULT_COUNTRY,
+      country_code: req.body.country_code || (req.body.country ? undefined : 'GH'),
     });
 
     await invalidateObservationCache();
@@ -143,6 +144,7 @@ export const bulkCreateEconomicObservations = async (req: Request, res: Response
     const documents = req.body.map((item: any) => ({
       ...item,
       country: item.country || DEFAULT_COUNTRY,
+        country_code: item.country_code || (item.country ? undefined : 'GH'),
     }));
     const inserted = await EconomicObservation.insertMany(documents, { ordered: false });
 
@@ -181,7 +183,7 @@ export const listEconomicObservations = async (req: Request, res: Response): Pro
   const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
   const limit = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(Number(req.query.limit) || 50)));
   const country = String(req.query.country || DEFAULT_COUNTRY);
-  const filter: Record<string, any> = { country };
+  const filter: Record<string, any> = { country_code: String(req.query.country_code || 'GH').trim().toUpperCase() };
 
   for (const field of ['sector', 'institution', 'metric', 'period', 'location', 'grade']) {
     const value = req.query[field];
@@ -260,7 +262,7 @@ export const getLatestEconomicObservations = async (req: Request, res: Response)
   }
 
   const country = String(req.query.country || DEFAULT_COUNTRY);
-  const match: Record<string, any> = { country };
+  const match: Record<string, any> = { country_code: String(req.query.country_code || 'GH').trim().toUpperCase() };
   if (typeof req.query.sector === 'string' && req.query.sector.trim()) {
     match.sector = req.query.sector.trim();
   }
