@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { resolveHistoryDateRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import Bond from '../models/bond.model';
+import { createGeographyHandlers } from './geography.controller';
 import { normalizeRegionCode } from '../utils/countryRegion';
 import { getCache, setCache, deleteCacheByPattern } from '../lib/cache';
 
@@ -292,3 +293,7 @@ export const getBondYieldCurve = async (req: Request, res: Response): Promise<vo
     res.status(500).json({ success: false, code: 500, message: 'Unable to build yield curve.', error: error.message });
   }
 };
+
+const bondGeography = createGeographyHandlers(Bond);
+export const getBondByCountry = bondGeography.byCountry;
+export const getBondByRegion = bondGeography.byRegion;
