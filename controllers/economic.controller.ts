@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { normalizeRegionCode } from '../utils/countryRegion';
 import mongoose from 'mongoose';
 import {
   GDPGrowthQuarterly, GDPGrowthAnnual, GovernmentGDPValue, InterestRate, InflationRate,
@@ -116,12 +117,16 @@ const getAllHandler = async (
       year,
       sortBy = 'year',
       sortOrder = 'desc',
+      country_code,
+      region,
     } = req.query;
 
     const pageNum = parseInt(page as string);
     const limitNum = parseInt(limit as string);
 
-    const cacheKey = `economic:${indicatorName}:all:${pageNum}:${limitNum}:${year}:${sortBy}:${sortOrder}`;
+    const normalizedRegion = region ? normalizeRegionCode(region) : undefined;
+    const normalizedCountryCode = country_code ? String(country_code).trim().toUpperCase() : undefined;
+    const cacheKey = `economic:${indicatorName}:all:${pageNum}:${limitNum}:${year}:${sortBy}:${sortOrder}:${normalizedCountryCode || 'all'}:${normalizedRegion || 'all'}`;
     const cached = await getCache(cacheKey);
 
     if (cached) {
@@ -138,6 +143,8 @@ const getAllHandler = async (
     if (year) {
       query.year = parseInt(year as string);
     }
+    if (normalizedCountryCode) query.country_code = normalizedCountryCode;
+    if (normalizedRegion) query.region = normalizedRegion;
 
     const skip = (pageNum - 1) * limitNum;
     const total = await Model.countDocuments(query);
