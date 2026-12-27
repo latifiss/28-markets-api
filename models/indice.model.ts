@@ -1,4 +1,5 @@
 import './strictUpdateValidation';
+import { isValidCountryCode } from '../utils/countryCode';
 import mongoose, { Schema } from 'mongoose';
 
 const priceHistorySchema = new Schema(
@@ -14,6 +15,7 @@ const indexSchema = new Schema({
   code: { type: String, required: true, unique: true, trim: true, lowercase: true },
   name: { type: String, required: true, trim: true },
   country: { type: String, required: true, trim: true },
+  country_code: { type: String, trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } },
   category: { type: String, required: true, trim: true },
   price: { type: Number, required: true },
   percentage_change: { type: Number, required: true },
