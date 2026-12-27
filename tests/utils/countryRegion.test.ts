@@ -27,6 +27,14 @@ describe('country region reference', () => {
     expect(getRegionByCountryCode(countryCode)).toBe(region);
   });
 
+  it('assigns regions to ISO territories outside the main country lists', () => {
+    expect(getRegionByCountryCode('BV')).toBe('SA');
+    expect(getRegionByCountryCode('GS')).toBe('SA');
+    expect(getRegionByCountryCode('IO')).toBe('AF');
+    expect(getRegionByCountryCode('PN')).toBe('OC');
+    expect(getRegionByCountryCode('UM')).toBe('OC');
+  });
+
   it('normalizes country and region codes', () => {
     expect(normalizeCountryCode(' gh ')).toBe('GH');
     expect(normalizeRegionCode('af')).toBe('AF');
