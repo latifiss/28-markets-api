@@ -186,6 +186,8 @@ export const listEconomicObservations = async (req: Request, res: Response): Pro
   const filter: Record<string, any> = req.query.country_code
     ? { country_code: String(req.query.country_code).trim().toUpperCase() }
     : { country };
+  if (req.query.region) match.region = normalizeRegionCode(req.query.region);
+  if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
 
   for (const field of ['sector', 'institution', 'metric', 'period', 'location', 'grade']) {
     const value = req.query[field];
