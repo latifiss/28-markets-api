@@ -1,5 +1,6 @@
 import './strictUpdateValidation';
 import { isValidCountryCode } from '../utils/countryCode';
+import { countryRegionPlugin } from '../utils/countryRegionPlugin';
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
 interface IMonthlyHistory {
@@ -1492,6 +1493,20 @@ governmentBudgetValueSchema.add({ country: { type: String, required: true, defau
 governmentRevenuesSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
 fiscalExpenditureSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
 governmentSpendingSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+
+gdpGrowthQuarterlySchema.plugin(countryRegionPlugin);
+gdpGrowthAnnualSchema.plugin(countryRegionPlugin);
+governmentGDPValueSchema.plugin(countryRegionPlugin);
+interestRateSchema.plugin(countryRegionPlugin);
+inflationRateSchema.plugin(countryRegionPlugin);
+unemploymentRateSchema.plugin(countryRegionPlugin);
+balanceOfTradeSchema.plugin(countryRegionPlugin);
+governmentDebtToGDPSchema.plugin(countryRegionPlugin);
+governmentDebtValueSchema.plugin(countryRegionPlugin);
+governmentBudgetValueSchema.plugin(countryRegionPlugin);
+governmentRevenuesSchema.plugin(countryRegionPlugin);
+fiscalExpenditureSchema.plugin(countryRegionPlugin);
+governmentSpendingSchema.plugin(countryRegionPlugin);
 
 const GDPGrowthQuarterly = mongoose.model<IGDPGrowthQuarterly, IGDPGrowthQuarterlyModel>('GDPGrowthQuarterly', gdpGrowthQuarterlySchema);
 const GDPGrowthAnnual = mongoose.model<IGDPGrowthAnnual, IGDPGrowthAnnualModel>('GDPGrowthAnnual', gdpGrowthAnnualSchema);
