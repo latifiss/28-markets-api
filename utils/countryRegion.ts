@@ -34,6 +34,48 @@ export const normalizeCountryCode = (value: unknown): string | undefined => {
   return code;
 };
 
+const countryDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
+const countryCodeByName = new Map<string, string>(
+  [...ISO_COUNTRY_CODES].map((code) => [countryDisplayNames.of(code)?.toLowerCase() || '', code]),
+);
+
+const COUNTRY_NAME_ALIASES: Record<string, string> = {
+  'uk': 'GB',
+  'u.k.': 'GB',
+  'united kingdom': 'GB',
+  'usa': 'US',
+  'u.s.a.': 'US',
+  'united states of america': 'US',
+  'uae': 'AE',
+  'south korea': 'KR',
+  'north korea': 'KP',
+  'russia': 'RU',
+  'iran': 'IR',
+  'syria': 'SY',
+  'laos': 'LA',
+  'vietnam': 'VN',
+  'bolivia': 'BO',
+  'tanzania': 'TZ',
+  'moldova': 'MD',
+  'venezuela': 'VE',
+  'brunei': 'BN',
+  'taiwan': 'TW',
+  'ivory coast': 'CI',
+  'cote d’ivoire': 'CI',
+  "cote d'ivoire": 'CI',
+  'cape verde': 'CV',
+  'swaziland': 'SZ',
+  'macedonia': 'MK',
+  'burma': 'MM',
+};
+
+export const getCountryCodeByName = (value: unknown): string | undefined => {
+  if (value === undefined || value === null || value === '') return undefined;
+  const name = String(value).trim().toLowerCase();
+  const code = COUNTRY_NAME_ALIASES[name] || countryCodeByName.get(name);
+  return code ? normalizeCountryCode(code) : undefined;
+};
+
 export const isValidCountryCode = (value: unknown): boolean => {
   try {
     return normalizeCountryCode(value) !== undefined;
