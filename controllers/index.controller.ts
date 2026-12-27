@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { normalizeRegionCode } from '../utils/countryRegion';
 import { resolveHistoryDateRange, filterHistoryByRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import Index from '../models/indice.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
@@ -187,7 +188,9 @@ export const getAllIndices = async (req: Request, res: Response): Promise<void> 
     let { sortBy = 'code', limit } = req.query;
     const sortByString = Array.isArray(sortBy) ? sortBy[0] : sortBy;
     const limitString = Array.isArray(limit) ? limit[0] : limit;
-    const cacheKey = `index:all:${sortByString}:${limitString || 'all'}`;
+    const region = req.query.region ? normalizeRegionCode(req.query.region) : undefined;
+    const countryCode = req.query.country_code ? String(req.query.country_code).trim().toUpperCase() : undefined;
+    const cacheKey = `index:all:${sortByString}:${limitString || 'all'}:${region || 'all'}:${countryCode || 'all'}`;
     const cached = await getCache(cacheKey);
     if (cached) {
       res.status(200).json({
@@ -199,7 +202,10 @@ export const getAllIndices = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    let query = Index.find();
+    const filter: Record<string, any> = {};
+    if (region) filter.region = region;
+    if (countryCode) filter.country_code = countryCode;
+    let query = Index.find(filter);
 
     if (sortByString) {
       query = query.sort(sortByString as string);
