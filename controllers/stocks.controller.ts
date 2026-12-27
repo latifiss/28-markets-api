@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { deriveCountryRegion, getRegionByCountryCode } from '../utils/countryRegion';
+import { deriveCountryRegion, getRegionByCountryCode, normalizeCountryCode, normalizeRegionCode } from '../utils/countryRegion';
 import { resolveHistoryDateRange, filterHistoryByRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import mongoose from 'mongoose';
 import {
@@ -13,6 +13,34 @@ import {
 } from '../models/stocks.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 import { publishStockUpdate } from '../lib/realtime/ws';
+
+const stockProfileFilter = (exchangeSymbol: string, query: Request['query']): Record<string, any> => {
+  const filter: Record<string, any> = {
+    'about.exchange_symbol': { $regex: new RegExp(`^${exchangeSymbol}import type { Request, Response } from 'express';
+import { deriveCountryRegion, getRegionByCountryCode, normalizeCountryCode, normalizeRegionCode } from '../utils/countryRegion';
+import { resolveHistoryDateRange, filterHistoryByRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
+import mongoose from 'mongoose';
+import {
+  Profile,
+  Statistics,
+  Dividends,
+  Earnings,
+  Financial,
+  Holders,
+  PriceHistory,
+} from '../models/stocks.model';
+import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
+import { publishStockUpdate } from '../lib/realtime/ws';
+
+, 'i') },
+  };
+  if (query.country_code) filter['about.country_code'] = normalizeCountryCode(query.country_code);
+  if (query.region) filter['about.region'] = normalizeRegionCode(query.region);
+  return filter;
+};
+
+const stockRegionCacheKey = (query: Request['query']): string =>
+  `:${query.country_code ? normalizeCountryCode(query.country_code) : 'all'}:${query.region ? normalizeRegionCode(query.region) : 'all'}`;
 
 const invalidateCompanyCache = async (
   company_id: string,
@@ -2259,7 +2287,7 @@ export const getTopGainersByExchange = async (
     const { exchangeSymbol } = req.params;
     const { limit = 20 } = req.query;
 
-    const cacheKey = `equity:exchange:${exchangeSymbol}:top-gainers:${limit}`;
+    const cacheKey = `equity:exchange:${exchangeSymbol}:top-gainers:${limit}${stockRegionCacheKey(req.query)}`;
     const cached = await getCache(cacheKey);
     if (cached) {
       res.status(200).json({
@@ -2271,9 +2299,7 @@ export const getTopGainersByExchange = async (
       return;
     }
 
-    const profiles = await Profile.find({ 
-      'about.exchange_symbol': { $regex: new RegExp(`^${exchangeSymbol}$`, 'i') }
-    }).select('company_id about.company_name about.ticker_symbol about.industry');
+    const profiles = await Profile.find(stockProfileFilter(exchangeSymbol, req.query)).select('company_id about.company_name about.ticker_symbol about.industry');
 
     if (!profiles.length) {
       res.status(404).json({
@@ -2346,7 +2372,7 @@ export const getTopLosersByExchange = async (
     const { exchangeSymbol } = req.params;
     const { limit = 20 } = req.query;
 
-    const cacheKey = `equity:exchange:${exchangeSymbol}:top-losers:${limit}`;
+    const cacheKey = `equity:exchange:${exchangeSymbol}:top-losers:${limit}${stockRegionCacheKey(req.query)}`;
     const cached = await getCache(cacheKey);
     if (cached) {
       res.status(200).json({
@@ -2358,9 +2384,7 @@ export const getTopLosersByExchange = async (
       return;
     }
 
-    const profiles = await Profile.find({ 
-      'about.exchange_symbol': { $regex: new RegExp(`^${exchangeSymbol}$`, 'i') }
-    }).select('company_id about.company_name about.ticker_symbol about.industry');
+    const profiles = await Profile.find(stockProfileFilter(exchangeSymbol, req.query)).select('company_id about.company_name about.ticker_symbol about.industry');
 
     if (!profiles.length) {
       res.status(404).json({
@@ -2432,7 +2456,7 @@ export const getPerformanceByIndustry = async (
   try {
     const { exchangeSymbol } = req.params;
 
-    const cacheKey = `equity:exchange:${exchangeSymbol}:industry-performance`;
+    const cacheKey = `equity:exchange:${exchangeSymbol}:industry-performance${stockRegionCacheKey(req.query)}`;
     const cached = await getCache(cacheKey);
     if (cached) {
       res.status(200).json({
@@ -2444,9 +2468,7 @@ export const getPerformanceByIndustry = async (
       return;
     }
 
-    const profiles = await Profile.find({ 
-      'about.exchange_symbol': { $regex: new RegExp(`^${exchangeSymbol}$`, 'i') }
-    }).select('company_id about.industry about.company_name about.ticker_symbol');
+    const profiles = await Profile.find(stockProfileFilter(exchangeSymbol, req.query)).select('company_id about.industry about.company_name about.ticker_symbol');
 
     if (!profiles.length) {
       res.status(404).json({
@@ -2584,7 +2606,7 @@ export const getMarketMoversByExchange = async (
     const { exchangeSymbol } = req.params;
     const { gainersLimit = 10, losersLimit = 10 } = req.query;
 
-    const cacheKey = `equity:exchange:${exchangeSymbol}:market-movers:${gainersLimit}:${losersLimit}`;
+    const cacheKey = `equity:exchange:${exchangeSymbol}:market-movers:${gainersLimit}:${losersLimit}${stockRegionCacheKey(req.query)}`;
     const cached = await getCache(cacheKey);
     if (cached) {
       res.status(200).json({
@@ -2596,9 +2618,7 @@ export const getMarketMoversByExchange = async (
       return;
     }
 
-    const profiles = await Profile.find({ 
-      'about.exchange_symbol': { $regex: new RegExp(`^${exchangeSymbol}$`, 'i') }
-    }).select('company_id about.company_name about.ticker_symbol about.industry');
+    const profiles = await Profile.find(stockProfileFilter(exchangeSymbol, req.query)).select('company_id about.company_name about.ticker_symbol about.industry');
 
     if (!profiles.length) {
       res.status(404).json({
