@@ -1,4 +1,6 @@
 import './strictUpdateValidation';
+import { countryRegionPlugin } from '../utils/countryRegionPlugin';
+import { isValidCountryCode } from '../utils/countryCode';
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IPriceHistory extends Document {
@@ -73,6 +75,9 @@ export interface IForexInterbank extends Document {
 
 const forexInterbankSchema = new Schema<IForexInterbank>(
   {
+    country: { type: String, default: 'Ghana', trim: true, index: true },
+    country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } },
+    region: { type: String, trim: true, uppercase: true, index: true },
     bankName: { type: String, required: true },
     bankCode: { type: String, required: true, unique: true },
     code: { type: String, required: true },
@@ -93,6 +98,8 @@ const forexInterbankSchema = new Schema<IForexInterbank>(
     timestamps: true,
   }
 );
+
+forexInterbankSchema.plugin(countryRegionPlugin);
 
 forexInterbankSchema.pre<IForexInterbank>('save', function () {
   this.last_updated = new Date();
