@@ -3064,7 +3064,7 @@ export const bulkUpdateStatistics = async (
 
         const statistics = await Statistics.findOneAndUpdate(
           { company_id },
-          deriveProfileUpdate(data),
+          data,
           { new: true, runValidators: true },
         );
 
@@ -3146,7 +3146,7 @@ export const bulkUpdateProfiles = async (
 
         const profile = await Profile.findOneAndUpdate(
           { company_id },
-          data,
+          deriveProfileUpdate(data),
           { new: true, runValidators: true },
         );
 
