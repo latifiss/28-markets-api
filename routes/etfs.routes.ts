@@ -1,6 +1,9 @@
 import express from 'express';
 import { createETF, upsertETF, bulkUpsertETFs, getETFs, getETFCountries, getETFCategories, getLatestETFs, getETFByCountryAndCode, getETFHistory, addETFHistory, updateETF, deleteETF } from '../controllers/etfs.controller';
+import { getETFByCountry, getETFByRegion } from '../controllers/etfs.controller';
 const router = express.Router();
+router.get('/country/:countryCode', getETFByCountry);
+router.get('/region/:regionCode', getETFByRegion);
 router.get('/countries', getETFCountries);
 router.get('/categories', getETFCategories);
 router.get('/latest', getLatestETFs);
