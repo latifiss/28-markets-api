@@ -3595,4 +3595,5 @@ export const bulkImportCompanies = async (
       message: 'Internal server error during bulk import',
       errorId: `ERR-${Date.now()}`,
     });
-  };
+  }
+};
