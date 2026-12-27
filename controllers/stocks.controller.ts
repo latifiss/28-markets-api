@@ -3284,15 +3284,16 @@ export const bulkUpsertCollection = async (
 
         const existing = await Model.findOne({ company_id });
         let operation = 'updated';
+        const payload = collection === 'profiles' ? deriveProfileUpdate(item) : item;
         
         if (existing) {
           await Model.findOneAndUpdate(
             { company_id },
-            item,
+            payload,
             { new: true, runValidators: true }
           );
         } else {
-          await Model.create(item);
+          await Model.create(payload);
           operation = 'created';
         }
 
