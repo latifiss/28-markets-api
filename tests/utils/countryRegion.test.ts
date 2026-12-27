@@ -1,0 +1,54 @@
+import {
+  deriveCountryRegion,
+  getRegionByCountryCode,
+  isValidRegionCode,
+  normalizeCountryCode,
+  normalizeRegionCode,
+} from '../../utils/countryRegion';
+
+describe('country region reference', () => {
+  it.each([
+    ['GH', 'AF'],
+    ['NG', 'AF'],
+    ['ZA', 'AF'],
+    ['US', 'NA'],
+    ['CA', 'NA'],
+    ['GB', 'EU'],
+    ['DE', 'EU'],
+    ['IN', 'AS'],
+    ['CN', 'AS'],
+    ['AU', 'OC'],
+    ['BR', 'SA'],
+  ])('maps %s to %s', (countryCode, region) => {
+    expect(getRegionByCountryCode(countryCode)).toBe(region);
+  });
+
+  it('normalizes country and region codes', () => {
+    expect(normalizeCountryCode(' gh ')).toBe('GH');
+    expect(normalizeRegionCode('af')).toBe('AF');
+    expect(isValidRegionCode('NA')).toBe(true);
+    expect(isValidRegionCode('XX')).toBe(false);
+  });
+
+  it('rejects invalid ISO country codes', () => {
+    expect(() => normalizeCountryCode('GHA')).toThrow(/ISO 3166-1/);
+    expect(() => getRegionByCountryCode('ZZ')).toThrow(/ISO 3166-1/);
+  });
+
+  it('does not assign a market region to Antarctica', () => {
+    expect(normalizeCountryCode('AQ')).toBe('AQ');
+    expect(() => getRegionByCountryCode('AQ')).toThrow(/No market region/);
+  });
+
+  it('overwrites client-supplied region using country_code', () => {
+    expect(deriveCountryRegion({ country_code: 'gh', region: 'EU', name: 'Ghana' })).toEqual({
+      country_code: 'GH',
+      region: 'AF',
+      name: 'Ghana',
+    });
+  });
+
+  it('removes region when no country code is supplied', () => {
+    expect(deriveCountryRegion({ country: 'Ghana', region: 'EU' })).toEqual({ country: 'Ghana' });
+  });
+});
