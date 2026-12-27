@@ -1,0 +1,16 @@
+import express from 'express';
+import { createMutualFund, upsertMutualFund, bulkUpsertMutualFunds, getMutualFunds, getMutualFundCountries, getMutualFundCategories, getLatestMutualFunds, getMutualFundByCountryAndCode, getMutualFundHistory, addMutualFundHistory, updateMutualFund, deleteMutualFund } from '../controllers/mutualFunds.controller';
+const router = express.Router();
+router.get('/countries', getMutualFundCountries);
+router.get('/categories', getMutualFundCategories);
+router.get('/latest', getLatestMutualFunds);
+router.post('/bulk/upsert', bulkUpsertMutualFunds);
+router.post('/upsert', upsertMutualFund);
+router.get('/', getMutualFunds);
+router.post('/', createMutualFund);
+router.get('/:country/:code/history', getMutualFundHistory);
+router.post('/:country/:code/history', addMutualFundHistory);
+router.get('/:country/:code', getMutualFundByCountryAndCode);
+router.put('/:country/:code', updateMutualFund);
+router.delete('/:country/:code', deleteMutualFund);
+export default router;

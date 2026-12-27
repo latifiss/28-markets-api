@@ -1,0 +1,16 @@
+import express from 'express';
+import { createETF, upsertETF, bulkUpsertETFs, getETFs, getETFCountries, getETFCategories, getLatestETFs, getETFByCountryAndCode, getETFHistory, addETFHistory, updateETF, deleteETF } from '../controllers/etfs.controller';
+const router = express.Router();
+router.get('/countries', getETFCountries);
+router.get('/categories', getETFCategories);
+router.get('/latest', getLatestETFs);
+router.post('/bulk/upsert', bulkUpsertETFs);
+router.post('/upsert', upsertETF);
+router.get('/', getETFs);
+router.post('/', createETF);
+router.get('/:country/:code/history', getETFHistory);
+router.post('/:country/:code/history', addETFHistory);
+router.get('/:country/:code', getETFByCountryAndCode);
+router.put('/:country/:code', updateETF);
+router.delete('/:country/:code', deleteETF);
+export default router;
