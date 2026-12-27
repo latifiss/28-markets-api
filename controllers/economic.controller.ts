@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { normalizeRegionCode } from '../utils/countryRegion';
+import { normalizeCountryCode, normalizeRegionCode } from '../utils/countryRegion';
 import mongoose from 'mongoose';
 import {
   GDPGrowthQuarterly, GDPGrowthAnnual, GovernmentGDPValue, InterestRate, InflationRate,
@@ -1139,3 +1139,53 @@ export const bulkUpdateIndicators = async (
 
 
 // Economic observations handlers.
+
+const ECONOMIC_MODELS: Record<string, any> = {
+  gdp_growth_quarterly: GDPGrowthQuarterly, gdp_growth_annual: GDPGrowthAnnual,
+  government_gdp_value: GovernmentGDPValue, interest_rate: InterestRate,
+  inflation_rate: InflationRate, unemployment_rate: UnemploymentRate,
+  balance_of_trade: BalanceOfTrade, government_debt_to_gdp: GovernmentDebtToGDP,
+  government_debt_value: GovernmentDebtValue, government_budget_value: GovernmentBudgetValue,
+  government_revenues: GovernmentRevenues, fiscal_expenditure: FiscalExpenditure,
+  government_spending: GovernmentSpending,
+};
+
+const economicGeographyHandler = async (req: Request, res: Response, mode: 'country' | 'region'): Promise<void> => {
+  try {
+    const page = Math.max(1, Number.parseInt(String(req.query.page ?? '1'), 10));
+    const limit = Math.min(500, Math.max(1, Number.parseInt(String(req.query.limit ?? '100'), 10)));
+    if (!Number.isFinite(page) || !Number.isFinite(limit)) throw new Error('page and limit must be positive integers.');
+    const csv = (value: unknown): string[] => (Array.isArray(value) ? value : value === undefined ? [] : [value]).flatMap(v => String(v).split(',')).map(v => v.trim()).filter(Boolean);
+    const query: any = {};
+    let filters: any = {};
+    if (mode === 'country') {
+      const country = normalizeCountryCode(req.params.countryCode);
+      if (!country) throw new Error('A valid ISO country code is required.');
+      query.country_code = country;
+      filters.country_code = country;
+    } else {
+      const region = String(req.params.regionCode ?? '').trim().toUpperCase();
+      if (region !== 'WORLD') {
+        const normalized = normalizeRegionCode(region);
+        if (!normalized) throw new Error('regionCode must be WORLD, AF, NA, SA, EU, AS or OC.');
+        query.region = normalized;
+      }
+      const excludedCountries = csv(req.query.excludeCountries).map(v => normalizeCountryCode(v)!);
+      const excludedRegions = csv(req.query.excludeRegions).map(v => normalizeRegionCode(v)!);
+      if (excludedCountries.length) query.country_code = { $nin: excludedCountries };
+      if (excludedRegions.length) query.region = { ...(query.region && typeof query.region === 'object' ? query.region : query.region ? { $eq: query.region } : {}), $nin: excludedRegions };
+      filters = { region, excludeCountries: excludedCountries, excludeRegions };
+    }
+    const skip = (page - 1) * limit;
+    const entries = await Promise.all(Object.entries(ECONOMIC_MODELS).map(async ([key, Model]) => {
+      const [total, data] = await Promise.all([Model.countDocuments(query), Model.find(query).sort({ year: -1, updatedAt: -1 }).skip(skip).limit(limit).lean()]);
+      return [key, { total, data, pagination: { page, limit, total_pages: Math.ceil(total / limit) } }];
+    }));
+    res.status(200).json({ success: true, code: 200, filters, data: Object.fromEntries(entries) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, code: 400, message: error.message || 'Invalid geography filter.' });
+  }
+};
+
+export const getEconomicDataByCountry = (req: Request, res: Response) => economicGeographyHandler(req, res, 'country');
+export const getEconomicDataByRegion = (req: Request, res: Response) => economicGeographyHandler(req, res, 'region');
