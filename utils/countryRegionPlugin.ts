@@ -32,15 +32,29 @@ export const countryRegionPlugin = (schema: Schema): void => {
   const deriveUpdate = function (this: any, next: (error?: Error) => void) {
     try {
       const update = this.getUpdate() || {};
-      const target = update.$set || update;
-      if (Object.prototype.hasOwnProperty.call(target, 'country_code')) {
+      const set = update.$set || {};
+      const setOnInsert = update.$setOnInsert || {};
+      const rootUpdate = !Object.keys(update).some((key) => key.startsWith('$')) ? update : undefined;
+      const target = Object.prototype.hasOwnProperty.call(set, 'country_code')
+        ? set
+        : Object.prototype.hasOwnProperty.call(setOnInsert, 'country_code')
+          ? setOnInsert
+          : rootUpdate;
+
+      if (target) {
         const code = normalizeCountryCode(target.country_code);
         target.country_code = code;
         target.region = code ? getRegionByCountryCode(code) : undefined;
       } else {
-        delete target.region;
+        delete set.region;
+        delete setOnInsert.region;
+        if (update.$unset?.country_code !== undefined) {
+          update.$unset.region = '';
+        }
       }
-      if (update.$set) update.$set = target;
+
+      if (update.$set) update.$set = set;
+      if (update.$setOnInsert) update.$setOnInsert = setOnInsert;
       this.setUpdate(update);
       next();
     } catch (error) {
