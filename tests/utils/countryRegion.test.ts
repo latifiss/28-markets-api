@@ -1,6 +1,7 @@
 import {
   deriveCountryRegion,
   ISO_COUNTRY_CODES,
+  getCountryCodeByName,
   getRegionByCountryCode,
   isValidRegionCode,
   normalizeCountryCode,
@@ -33,6 +34,13 @@ describe('country region reference', () => {
     expect(getRegionByCountryCode('IO')).toBe('AF');
     expect(getRegionByCountryCode('PN')).toBe('OC');
     expect(getRegionByCountryCode('UM')).toBe('OC');
+  });
+
+  it('resolves country names for legacy data migration', () => {
+    expect(getCountryCodeByName('Ghana')).toBe('GH');
+    expect(getCountryCodeByName('United States')).toBe('US');
+    expect(getCountryCodeByName('UK')).toBe('GB');
+    expect(getCountryCodeByName('Not a country')).toBeUndefined();
   });
 
   it('normalizes country and region codes', () => {
