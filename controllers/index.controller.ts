@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { normalizeRegionCode } from '../utils/countryRegion';
 import { resolveHistoryDateRange, filterHistoryByRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import Index from '../models/indice.model';
+import { createGeographyHandlers } from './geography.controller';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 
 const invalidateCache = async (code: string | null = null): Promise<void> => {
@@ -478,3 +479,7 @@ export const updateIndexPrice = async (req: Request, res: Response): Promise<voi
     });
   }
 };
+
+const indexGeography = createGeographyHandlers(Index);
+export const getIndexByCountry = indexGeography.byCountry;
+export const getIndexByRegion = indexGeography.byRegion;
