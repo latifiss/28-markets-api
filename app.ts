@@ -123,6 +123,8 @@ export function createApp() {
     '/api/v1/treasury',
     '/api/v1/equities',
     '/api/v1/events',
+    '/api/v1/mutual-funds',
+    '/api/v1/etfs',
   ];
   for (const prefix of mutationPrefixes) {
     app.use(prefix, protectMutations);
