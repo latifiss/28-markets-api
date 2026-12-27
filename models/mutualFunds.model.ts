@@ -1,9 +1,10 @@
 import './strictUpdateValidation';
+import { isValidCountryCode } from '../utils/countryCode';
 import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IMutualFundHistoryPoint { date: Date; nav: number; percentage_change?: number; }
 export interface IMutualFund extends Document {
-  code: string; name: string; country: string; provider: string; category: string;
+  code: string; name: string; country: string; country_code?: string; provider: string; category: string;
   fund_type?: string; currency: string; nav: number; nav_date: Date; previous_nav?: number;
   percentage_change?: number; expense_ratio?: number; management_fee?: number;
   assets_under_management?: number; minimum_investment?: number; benchmark?: string;
@@ -20,6 +21,7 @@ const schema = new Schema<IMutualFund>({
   code: { type: String, required: true, trim: true, lowercase: true },
   name: { type: String, required: true, trim: true, maxlength: 180 },
   country: { type: String, required: true, trim: true, index: true },
+  country_code: { type: String, trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } },
   provider: { type: String, required: true, trim: true, maxlength: 180 },
   category: { type: String, required: true, trim: true, index: true },
   fund_type: { type: String, trim: true, index: true },
@@ -37,6 +39,7 @@ const schema = new Schema<IMutualFund>({
   status: { type: String, enum: ['active', 'closed', 'suspended'], default: 'active', index: true },
   nav_history: { type: [historyPointSchema], default: [] }, last_updated: { type: Date, default: Date.now, index: true },
 }, { timestamps: true, versionKey: false, strict: 'throw' });
+schema.index({ country_code: 1, code: 1 });
 schema.index({ country: 1, code: 1 }, { unique: true });
 schema.index({ country: 1, category: 1, name: 1 });
 schema.index({ country: 1, nav_date: -1 });
