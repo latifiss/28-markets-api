@@ -45,6 +45,8 @@ export const countryRegionPlugin = (schema: Schema): void => {
         const code = normalizeCountryCode(target.country_code);
         target.country_code = code;
         target.region = code ? getRegionByCountryCode(code) : undefined;
+        if (target === set) delete setOnInsert.region;
+        if (target === setOnInsert) delete set.region;
       } else {
         delete set.region;
         delete setOnInsert.region;
