@@ -1,32 +1,29 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
+import Bond from '../models/bond.model';
+import ETF from '../models/etfs.model';
+import MutualFund from '../models/mutualFunds.model';
+import Index from '../models/indice.model';
+import { EconomicObservation } from '../models/local.model';
+import { Profile } from '../models/stocks.model';
+import {
+  GDPGrowthQuarterly, GDPGrowthAnnual, GovernmentGDPValue, InterestRate, InflationRate,
+  UnemploymentRate, BalanceOfTrade, GovernmentDebtToGDP, GovernmentDebtValue,
+  GovernmentBudgetValue, GovernmentRevenues, FiscalExpenditure, GovernmentSpending,
+} from '../models/economic.model';
 import {
   getCountryCodeByName,
   getRegionByCountryCode,
   normalizeCountryCode,
 } from '../utils/countryRegion';
 
-const TARGET_COLLECTIONS = [
-  'bonds',
-  'etfs',
-  'mutualfunds',
-  'indices',
-  'economicobservations',
-  'profiles',
-  'gdpgrowthquarterlies',
-  'gdpgrowthannuals',
-  'governmentgdpvalues',
-  'interestrates',
-  'inflationrates',
-  'unemploymentrates',
-  'balanceoftrades',
-  'governmentdebttogdps',
-  'governmentdebtvalues',
-  'governmentbudgetvalues',
-  'governmentrevenues',
-  'fiscalexpenditures',
-  'governmentspendings',
+const TARGET_MODELS = [
+  Bond, ETF, MutualFund, Index, EconomicObservation, Profile,
+  GDPGrowthQuarterly, GDPGrowthAnnual, GovernmentGDPValue, InterestRate, InflationRate,
+  UnemploymentRate, BalanceOfTrade, GovernmentDebtToGDP, GovernmentDebtValue,
+  GovernmentBudgetValue, GovernmentRevenues, FiscalExpenditure, GovernmentSpending,
 ];
+const TARGET_COLLECTIONS = [...new Set(TARGET_MODELS.map((model: any) => model.collection.name))];
 
 async function backfillCountryRegions(): Promise<void> {
   const uri = process.env.MONGODB_URI;
