@@ -185,7 +185,11 @@ export const listEconomicObservations = async (req: Request, res: Response): Pro
   const country = String(req.query.country || DEFAULT_COUNTRY);
   const filter: Record<string, any> = req.query.country_code
     ? { country_code: String(req.query.country_code).trim().toUpperCase() }
-    : { country };
+    : req.query.country
+      ? { country }
+      : req.query.region
+        ? {}
+        : { country: DEFAULT_COUNTRY };
   if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
 
   for (const field of ['sector', 'institution', 'metric', 'period', 'location', 'grade']) {
@@ -267,12 +271,16 @@ export const getLatestEconomicObservations = async (req: Request, res: Response)
   const country = String(req.query.country || DEFAULT_COUNTRY);
   const match: Record<string, any> = req.query.country_code
     ? { country_code: String(req.query.country_code).trim().toUpperCase() }
-    : { country };
+    : req.query.country
+      ? { country }
+      : req.query.region
+        ? {}
+        : { country: DEFAULT_COUNTRY };
   if (typeof req.query.sector === 'string' && req.query.sector.trim()) {
     match.sector = req.query.sector.trim();
   }
 
-  const cacheKey = `${CACHE_PREFIX}:latest:${country}:${match.sector || 'all'}`;
+  const cacheKey = `${CACHE_PREFIX}:latest:${country}:${match.region || 'all'}:${match.country_code || 'all'}:${match.sector || 'all'}`;
 
   try {
     const cached = await getCache(cacheKey);
