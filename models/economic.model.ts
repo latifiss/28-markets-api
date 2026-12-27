@@ -1,4 +1,5 @@
 import './strictUpdateValidation';
+import { isValidCountryCode } from '../utils/countryCode';
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
 interface IMonthlyHistory {
@@ -1478,19 +1479,19 @@ governmentSpendingSchema.statics.findLatest = function() {
 };
 
 // Country is explicit on every economic indicator. Existing Ghana datasets default to Ghana.
-gdpGrowthQuarterlySchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-gdpGrowthAnnualSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-governmentGDPValueSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-interestRateSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-inflationRateSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-unemploymentRateSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-balanceOfTradeSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-governmentDebtToGDPSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-governmentDebtValueSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-governmentBudgetValueSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-governmentRevenuesSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-fiscalExpenditureSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
-governmentSpendingSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true } } as any);
+gdpGrowthQuarterlySchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+gdpGrowthAnnualSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+governmentGDPValueSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+interestRateSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+inflationRateSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+unemploymentRateSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+balanceOfTradeSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+governmentDebtToGDPSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+governmentDebtValueSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+governmentBudgetValueSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+governmentRevenuesSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+fiscalExpenditureSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
+governmentSpendingSchema.add({ country: { type: String, required: true, default: 'Ghana', trim: true, index: true }, country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } } } as any);
 
 const GDPGrowthQuarterly = mongoose.model<IGDPGrowthQuarterly, IGDPGrowthQuarterlyModel>('GDPGrowthQuarterly', gdpGrowthQuarterlySchema);
 const GDPGrowthAnnual = mongoose.model<IGDPGrowthAnnual, IGDPGrowthAnnualModel>('GDPGrowthAnnual', gdpGrowthAnnualSchema);
