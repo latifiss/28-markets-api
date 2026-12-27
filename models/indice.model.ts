@@ -1,5 +1,6 @@
 import './strictUpdateValidation';
 import { isValidCountryCode } from '../utils/countryCode';
+import { countryRegionPlugin } from '../utils/countryRegionPlugin';
 import mongoose, { Schema } from 'mongoose';
 
 const priceHistorySchema = new Schema(
@@ -28,6 +29,7 @@ const indexSchema = new Schema({
   last_updated: { type: Date, default: Date.now },
 });
 
+indexSchema.plugin(countryRegionPlugin);
 const Index = mongoose.model('Index', indexSchema);
 
 export default Index;
