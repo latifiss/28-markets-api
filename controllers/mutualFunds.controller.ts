@@ -11,7 +11,7 @@ const getPeriodStart = (period: string): Date | null | undefined => {
   if (['all', 'max', 'full'].includes(normalized)) return null;
   const now = new Date();
   if (normalized === 'ytd') return new Date(now.getFullYear(), 0, 1);
-  const match = normalized.match(/^(\\d+)(d|w|m|y)$/);
+  const match = normalized.match(/^(\d+)(d|w|m|y)$/);
   if (!match) return undefined;
   const amount = Number(match[1]);
   if (match[2] === 'd') now.setDate(now.getDate() - amount);
