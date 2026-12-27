@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { deriveCountryRegion, getRegionByCountryCode } from '../utils/countryRegion';
 import { resolveHistoryDateRange, filterHistoryByRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import mongoose from 'mongoose';
 import {
@@ -191,6 +192,21 @@ export const getProfileByCompanyId = async (
   }
 };
 
+
+const deriveProfileUpdate = (value: Record<string, any>): Record<string, any> => {
+  const update = { ...value };
+  if (update.about && typeof update.about === 'object' && !Array.isArray(update.about)) {
+    update.about = deriveCountryRegion(update.about);
+  } else if (Object.prototype.hasOwnProperty.call(update, 'about.country_code')) {
+    const code = update['about.country_code'];
+    update['about.country_code'] = code ? String(code).trim().toUpperCase() : code;
+    update['about.region'] = code ? getRegionByCountryCode(code) : undefined;
+  } else {
+    delete update['about.region'];
+  }
+  return update;
+};
+
 export const updateProfile = async (
   req: Request,
   res: Response,
@@ -211,7 +227,7 @@ export const updateProfile = async (
 
     const profile = await Profile.findOneAndUpdate(
       { company_id },
-      req.body,
+      deriveProfileUpdate(req.body),
       { new: true, runValidators: true },
     );
 
@@ -3045,7 +3061,7 @@ export const bulkUpdateStatistics = async (
 
         const statistics = await Statistics.findOneAndUpdate(
           { company_id },
-          data,
+          deriveProfileUpdate(data),
           { new: true, runValidators: true },
         );
 
