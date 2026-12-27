@@ -13,58 +13,48 @@ export const countryRegionPlugin = (schema: Schema): void => {
     schema.add({ region: { type: String, enum: ['AF', 'NA', 'SA', 'EU', 'AS', 'OC'], index: true } });
   }
 
-  schema.pre('validate', function (next) {
+  (schema as any).pre('validate', function () {
     const document = this as any;
-    try {
-      const code = normalizeCountryCode(document.country_code);
-      if (!code) {
-        document.region = undefined;
-      } else {
-        document.country_code = code;
-        document.region = getRegionByCountryCode(code);
-      }
-      next();
-    } catch (error) {
-      next(error as Error);
+    const code = normalizeCountryCode(document.country_code);
+    if (!code) {
+      document.region = undefined;
+    } else {
+      document.country_code = code;
+      document.region = getRegionByCountryCode(code);
     }
   });
 
-  const deriveUpdate = function (this: any, next: (error?: Error) => void) {
-    try {
-      const update = this.getUpdate() || {};
-      const set = update.$set || {};
-      const setOnInsert = update.$setOnInsert || {};
-      const rootUpdate = !Object.keys(update).some((key) => key.startsWith('$')) ? update : undefined;
-      const target = Object.prototype.hasOwnProperty.call(set, 'country_code')
-        ? set
-        : Object.prototype.hasOwnProperty.call(setOnInsert, 'country_code')
-          ? setOnInsert
-          : rootUpdate;
+  const deriveUpdate = function (this: any) {
+    const update = this.getUpdate() || {};
+    const set = update.$set || {};
+    const setOnInsert = update.$setOnInsert || {};
+    const rootUpdate = !Object.keys(update).some((key) => key.startsWith('$')) ? update : undefined;
+    const target = Object.prototype.hasOwnProperty.call(set, 'country_code')
+      ? set
+      : Object.prototype.hasOwnProperty.call(setOnInsert, 'country_code')
+        ? setOnInsert
+        : rootUpdate;
 
-      if (target) {
-        const code = normalizeCountryCode(target.country_code);
-        target.country_code = code;
-        target.region = code ? getRegionByCountryCode(code) : undefined;
-        if (target === set) delete setOnInsert.region;
-        if (target === setOnInsert) delete set.region;
-      } else {
-        delete set.region;
-        delete setOnInsert.region;
-        if (update.$unset?.country_code !== undefined) {
-          update.$unset.region = '';
-        }
+    if (target) {
+      const code = normalizeCountryCode(target.country_code);
+      target.country_code = code;
+      target.region = code ? getRegionByCountryCode(code) : undefined;
+      if (target === set) delete setOnInsert.region;
+      if (target === setOnInsert) delete set.region;
+    } else {
+      delete set.region;
+      delete setOnInsert.region;
+      if (update.$unset?.country_code !== undefined) {
+        update.$unset.region = '';
       }
-
-      if (update.$set) update.$set = set;
-      if (update.$setOnInsert) update.$setOnInsert = setOnInsert;
-      this.setUpdate(update);
-      next();
-    } catch (error) {
-      next(error as Error);
     }
+
+    if (update.$set) update.$set = set;
+    if (update.$setOnInsert) update.$setOnInsert = setOnInsert;
+    this.setUpdate(update);
   };
 
-  schema.pre('findOneAndUpdate', deriveUpdate);
-  schema.pre('updateOne', deriveUpdate);
-  schema.pre('updateMany', deriveUpdate);
+  (schema as any).pre('findOneAndUpdate', deriveUpdate);
+  (schema as any).pre('updateOne', deriveUpdate);
+  (schema as any).pre('updateMany', deriveUpdate);
 };
