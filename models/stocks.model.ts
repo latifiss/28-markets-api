@@ -1,4 +1,5 @@
 import './strictUpdateValidation';
+import { isValidCountryCode } from '../utils/countryCode';
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
 interface IAbout {
@@ -15,6 +16,7 @@ interface IAbout {
   company_description: string;
   number_of_employees?: string;
   country: string;
+  country_code?: string;
   currency: string;
   chief_executive_officer?: string;
 }
@@ -425,6 +427,7 @@ const aboutSchema = new Schema<IAbout>(
     company_description: { type: String, required: true },
     number_of_employees: { type: String },
     country: { type: String, required: true, default: 'Ghana' },
+      country_code: { type: String, trim: true, uppercase: true, default: 'GH', index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } },
     currency: { type: String, required: true, default: 'GHS' },
     chief_executive_officer: { type: String },
   },
