@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import MutualFund from '../models/mutualFunds.model';
+import { createGeographyHandlers } from './geography.controller';
 import { normalizeRegionCode } from '../utils/countryRegion';
 import { getCache, setCache, deleteCacheByPattern } from '../lib/cache';
 
@@ -234,3 +235,7 @@ export const deleteMutualFund = async (req: Request, res: Response): Promise<voi
     res.status(200).json({ success: true, code: 200, message: 'Mutual fund deleted successfully.' });
   } catch (error: any) { res.status(500).json({ success: false, code: 500, message: 'Unable to delete mutual fund.', error: error.message }); }
 };
+
+const mutualfundGeography = createGeographyHandlers(MutualFund);
+export const getMutualFundByCountry = mutualfundGeography.byCountry;
+export const getMutualFundByRegion = mutualfundGeography.byRegion;
