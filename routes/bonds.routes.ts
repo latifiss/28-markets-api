@@ -6,7 +6,12 @@ import {
   getBondCountries, getBondTerms, getBondMaturityBuckets, getBondYieldCurve,
 } from '../controllers/bonds.controller';
 
+import { getBondByCountry, getBondByRegion } from '../controllers/bonds.controller';
 const router = express.Router();
+
+// Geography routes must be registered before /:code.
+router.get('/country/:countryCode', getBondByCountry);
+router.get('/region/:regionCode', getBondByRegion);
 
 // Static routes must be registered before /:code.
 router.get('/countries', getBondCountries);
