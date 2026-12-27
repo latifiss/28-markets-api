@@ -11,7 +11,8 @@
     "test:coverage": "jest --coverage",
     "start:dev": "ts-node-dev --prefer-ts-exts --respawn --transpile-only index.ts",
     "worker:usage": "node dist/workers/usage.worker.js",
-    "migrate:remove-legacy-plan-fields": "ts-node scripts/remove-legacy-plan-fields.ts"
+    "migrate:remove-legacy-plan-fields": "ts-node scripts/remove-legacy-plan-fields.ts",
+    "migrate:country-regions": "ts-node scripts/backfill-country-regions.ts"
   },
   "keywords": [],
   "author": "",
