@@ -1,6 +1,32 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
-import { getRegionByCountryCode, normalizeCountryCode } from '../utils/countryRegion';
+import {
+  getCountryCodeByName,
+  getRegionByCountryCode,
+  normalizeCountryCode,
+} from '../utils/countryRegion';
+
+const TARGET_COLLECTIONS = [
+  'bonds',
+  'etfs',
+  'mutualfunds',
+  'indices',
+  'economicobservations',
+  'profiles',
+  'gdpgrowthquarterlies',
+  'gdpgrowthannuals',
+  'governmentgdpvalues',
+  'interestrates',
+  'inflationrates',
+  'unemploymentrates',
+  'balanceoftrades',
+  'governmentdebttogdps',
+  'governmentdebtvalues',
+  'governmentbudgetvalues',
+  'governmentrevenues',
+  'fiscalexpenditures',
+  'governmentspendings',
+];
 
 async function backfillCountryRegions(): Promise<void> {
   const uri = process.env.MONGODB_URI;
@@ -13,34 +39,56 @@ async function backfillCountryRegions(): Promise<void> {
   let scanned = 0;
   let updated = 0;
   let skipped = 0;
+  const availableCollections = new Set(
+    (await db.listCollections({}, { nameOnly: true }).toArray()).map(({ name }) => name),
+  );
 
   try {
-    const collections = await db.listCollections({}, { nameOnly: true }).toArray();
-
-    for (const { name } of collections) {
+    for (const name of TARGET_COLLECTIONS) {
+      if (!availableCollections.has(name)) continue;
       const collection = db.collection(name);
+      const isProfile = name === 'profiles';
       const cursor = collection.find(
+        isProfile
+          ? {
+              $or: [
+                { 'about.country_code': { $exists: true, $nin: [null, ''] } },
+                { 'about.country': { $exists: true, $nin: [null, ''] } },
+              ],
+            }
+          : {
+              $or: [
+                { country_code: { $exists: true, $nin: [null, ''] } },
+                { country: { $exists: true, $nin: [null, ''] } },
+              ],
+            },
         {
-          $or: [
-            { country_code: { $exists: true, $nin: [null, ''] } },
-            { 'about.country_code': { $exists: true, $nin: [null, ''] } },
-          ],
+          projection: isProfile
+            ? { 'about.country_code': 1, 'about.country': 1 }
+            : { country_code: 1, country: 1 },
         },
-        { projection: { country_code: 1, 'about.country_code': 1 } },
       );
 
       let operations: any[] = [];
       for await (const document of cursor) {
         scanned += 1;
-        const nested = Boolean(document.about?.country_code);
-        const codeValue = nested ? document.about.country_code : document.country_code;
+        const countryData = isProfile ? document.about || {} : document;
+        const rawCode = countryData.country_code;
+        const code = rawCode
+          ? normalizeCountryCode(rawCode)
+          : getCountryCodeByName(countryData.country);
+
+        if (!code) {
+          skipped += 1;
+          continue;
+        }
+
         try {
-          const code = normalizeCountryCode(codeValue);
           const region = getRegionByCountryCode(code);
           operations.push({
             updateOne: {
               filter: { _id: document._id },
-              update: nested
+              update: isProfile
                 ? { $set: { 'about.country_code': code, 'about.region': region } }
                 : { $set: { country_code: code, region } },
             },
@@ -63,7 +111,12 @@ async function backfillCountryRegions(): Promise<void> {
       }
     }
 
-    console.info('Country region backfill completed', { collections: collections.length, scanned, updated, skipped });
+    console.info('Country region backfill completed', {
+      collections: TARGET_COLLECTIONS.length,
+      scanned,
+      updated,
+      skipped,
+    });
   } finally {
     await mongoose.disconnect();
   }
