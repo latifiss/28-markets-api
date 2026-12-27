@@ -1,9 +1,10 @@
 import './strictUpdateValidation';
+import { isValidCountryCode } from '../utils/countryCode';
 import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IETFPriceHistoryPoint { date: Date; price: number; nav?: number; volume?: number; percentage_change?: number; }
 export interface IETF extends Document {
-  code: string; name: string; country: string; issuer: string; category: string; currency: string;
+  code: string; name: string; country: string; country_code?: string; issuer: string; category: string; currency: string;
   exchange?: string; exchange_code?: string; tracking_index?: string; price: number; nav?: number;
   price_date: Date; previous_price?: number; percentage_change?: number; expense_ratio?: number;
   assets_under_management?: number; average_daily_volume?: number; shares_outstanding?: number;
@@ -21,6 +22,7 @@ const schema = new Schema<IETF>({
   code: { type: String, required: true, trim: true, lowercase: true },
   name: { type: String, required: true, trim: true, maxlength: 180 },
   country: { type: String, required: true, trim: true, index: true },
+  country_code: { type: String, trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } },
   issuer: { type: String, required: true, trim: true, maxlength: 180 },
   category: { type: String, required: true, trim: true, index: true },
   currency: { type: String, required: true, trim: true, uppercase: true },
@@ -38,6 +40,7 @@ const schema = new Schema<IETF>({
   status: { type: String, enum: ['active', 'closed', 'suspended'], default: 'active', index: true },
   price_history: { type: [historyPointSchema], default: [] }, last_updated: { type: Date, default: Date.now, index: true },
 }, { timestamps: true, versionKey: false, strict: 'throw' });
+schema.index({ country_code: 1, code: 1 });
 schema.index({ country: 1, code: 1 }, { unique: true });
 schema.index({ country: 1, category: 1, name: 1 });
 schema.index({ country: 1, price_date: -1 });
