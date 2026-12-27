@@ -1,4 +1,5 @@
 import './strictUpdateValidation';
+import { countryRegionPlugin } from '../utils/countryRegionPlugin';
 import { isValidCountryCode } from '../utils/countryCode';
 import mongoose, { Document, Schema } from 'mongoose';
 
@@ -40,6 +41,7 @@ const schema = new Schema<IETF>({
   status: { type: String, enum: ['active', 'closed', 'suspended'], default: 'active', index: true },
   price_history: { type: [historyPointSchema], default: [] }, last_updated: { type: Date, default: Date.now, index: true },
 }, { timestamps: true, versionKey: false, strict: 'throw' });
+schema.plugin(countryRegionPlugin);
 schema.index({ country_code: 1, code: 1 });
 schema.index({ country: 1, code: 1 }, { unique: true });
 schema.index({ country: 1, category: 1, name: 1 });
