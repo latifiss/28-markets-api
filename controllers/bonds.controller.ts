@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { resolveHistoryDateRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import Bond from '../models/bond.model';
+import { normalizeRegionCode } from '../utils/countryRegion';
 import { getCache, setCache, deleteCacheByPattern } from '../lib/cache';
 
 const invalidateBondCache = async (code?: string): Promise<void> => {
@@ -139,6 +140,7 @@ export const getBonds = async (req: Request, res: Response): Promise<void> => {
     const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
     const filter: any = {};
     if (req.query.country_code) filter.country_code = String(req.query.country_code).trim().toUpperCase();
+    if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     if (req.query.country) filter.country = new RegExp(`^${String(req.query.country).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
     if (req.query.category) filter.category = new RegExp(String(req.query.category), 'i');
     if (req.query.term) filter.term_to_maturity = String(req.query.term).toUpperCase();
