@@ -1,5 +1,7 @@
 import express from 'express';
 import {
+  getInterbankPairsByCountry,
+  getInterbankPairsByRegion,
   createInterbankPair,
   updateInterbankPair,
   deleteInterbankPair,
@@ -18,6 +20,9 @@ import {
 } from '../controllers/forexInterbank.controller';
 
 const router = express.Router();
+
+router.get('/country/:countryCode', getInterbankPairsByCountry);
+router.get('/region/:regionCode', getInterbankPairsByRegion);
 
 router.get('/', getAllInterbankPairs);
 router.post('/', createInterbankPair);
