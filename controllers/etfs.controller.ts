@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import ETF from '../models/etfs.model';
+import { normalizeRegionCode } from '../utils/countryRegion';
 import { getCache, setCache, deleteCacheByPattern } from '../lib/cache';
 
 const CACHE = 'etfs';
@@ -114,7 +115,9 @@ export const getETFs = async (req: Request, res: Response): Promise<void> => {
     const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
     const filter: any = {};
     if (req.query.country_code) filter.country_code = String(req.query.country_code).trim().toUpperCase();
+    if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     if (req.query.country) filter.country = countryFilter(String(req.query.country));
+    if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     if (req.query.category) filter.category = new RegExp(escapeRegex(String(req.query.category)), 'i');
     if (req.query.status) filter.status = String(req.query.status);
     if (req.query.currency) filter.currency = String(req.query.currency).toUpperCase();
@@ -140,7 +143,9 @@ export const getETFCategories = async (req: Request, res: Response): Promise<voi
   try {
     const filter: Record<string, any> = {};
     if (req.query.country_code) filter.country_code = String(req.query.country_code).trim().toUpperCase();
+    if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     if (req.query.country) filter.country = countryFilter(String(req.query.country));
+    if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     const data = await ETF.distinct('category', filter);
     res.status(200).json({ success: true, code: 200, data: data.sort((a: string, b: string) => a.localeCompare(b)) });
   } catch (error: any) { res.status(500).json({ success: false, code: 500, message: 'Unable to fetch categories.', error: error.message }); }
@@ -150,6 +155,7 @@ export const getLatestETFs = async (req: Request, res: Response): Promise<void> 
   try {
     const filter: any = {};
     if (req.query.country) filter.country = countryFilter(String(req.query.country));
+    if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
     const data = await ETF.find(filter).sort({ price_date: -1, _id: -1 }).limit(limit).lean();
     res.status(200).json({ success: true, code: 200, data });
@@ -321,6 +327,7 @@ export const getETFs = async (req: Request, res: Response): Promise<void> => {
     const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
     const filter: any = {};
     if (req.query.country) filter.country = countryFilter(String(req.query.country));
+    if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     if (req.query.category) filter.category = new RegExp(String(req.query.category), 'i');
     if (req.query.status) filter.status = String(req.query.status);
     if (req.query.currency) filter.currency = String(req.query.currency).toUpperCase();
@@ -354,6 +361,7 @@ export const getLatestETFs = async (req: Request, res: Response): Promise<void> 
   try {
     const filter: any = {};
     if (req.query.country) filter.country = countryFilter(String(req.query.country));
+    if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
     const data = await ETF.find(filter).sort({ price_date: -1, _id: -1 }).limit(limit).lean();
     res.status(200).json({ success: true, code: 200, data });
