@@ -141,10 +141,10 @@ export const bulkCreateEconomicObservations = async (req: Request, res: Response
   }
 
   try {
-    const documents = req.body.map((item: any) => ({
+    const documents = req.body.map((item: any) => deriveCountryRegion({
       ...item,
       country: item.country || DEFAULT_COUNTRY,
-        country_code: item.country_code || (item.country ? undefined : 'GH'),
+      country_code: item.country_code || (item.country ? undefined : 'GH'),
     }));
     const inserted = await EconomicObservation.insertMany(documents, { ordered: false });
 
