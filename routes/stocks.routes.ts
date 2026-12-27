@@ -1,5 +1,7 @@
 import express from 'express';
 import {
+  getStocksByCountry,
+  getStocksByRegion,
   createProfile,
   getProfileByCompanyId,
   updateProfile,
@@ -59,6 +61,10 @@ import {
 } from '../controllers/stocks.controller';
 
 const router = express.Router();
+
+// Geography filters for company profiles.
+router.get('/country/:countryCode', getStocksByCountry);
+router.get('/region/:regionCode', getStocksByRegion);
 
 // Public routes
 router.post('/profiles', createProfile);
