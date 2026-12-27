@@ -6,6 +6,26 @@ const CACHE = 'mutual-funds';
 const numeric = (value: unknown): boolean => value !== undefined && value !== null && value !== '' && Number.isFinite(Number(value));
 const countryFilter = (country: string) => new RegExp('^' + country.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i');
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const getPeriodStart = (period: string): Date | null | undefined => {
+  const normalized = period.toLowerCase();
+  if (['all', 'max', 'full'].includes(normalized)) return null;
+  const now = new Date();
+  if (normalized === 'ytd') return new Date(now.getFullYear(), 0, 1);
+  const match = normalized.match(/^(\\d+)(d|w|m|y)$/);
+  if (!match) return undefined;
+  const amount = Number(match[1]);
+  if (match[2] === 'd') now.setDate(now.getDate() - amount);
+  if (match[2] === 'w') {
+    let remaining = amount * 5;
+    while (remaining > 0) {
+      now.setDate(now.getDate() - 1);
+      if (now.getDay() !== 0 && now.getDay() !== 6) remaining -= 1;
+    }
+  }
+  if (match[2] === 'm') now.setMonth(now.getMonth() - amount);
+  if (match[2] === 'y') now.setFullYear(now.getFullYear() - amount);
+  return now;
+};
 const codeValue = (value: unknown) => String(value || '').trim().toLowerCase();
 const invalidateCache = async (country?: string, code?: string): Promise<void> => {
   await deleteCacheByPattern(`${CACHE}:*`);
@@ -157,15 +177,10 @@ export const getMutualFundHistory = async (req: Request, res: Response): Promise
       const to = req.query.to ? new Date(String(req.query.to)) : new Date();
       if ((from && Number.isNaN(from.getTime())) || Number.isNaN(to.getTime())) { res.status(400).json({ success: false, code: 400, message: 'from and to must be valid dates.' }); return; }
       history = history.filter((point: any) => (!from || new Date(point.date) >= from) && new Date(point.date) <= to);
-    } else if (req.query.period && !['all','max','full'].includes(String(req.query.period).toLowerCase())) {
-      const match = String(req.query.period).toLowerCase().match(/^(\d+)(d|w|m|y)$/);
-      if (!match) { res.status(400).json({ success: false, code: 400, message: 'period must use 1d, 1w, 1m, 3m, 6m, 1y, 5y or all.' }); return; }
-      const start = new Date(), n = Number(match[1]);
-      if (match[2] === 'd') start.setDate(start.getDate() - n);
-      if (match[2] === 'w') start.setDate(start.getDate() - n * 7);
-      if (match[2] === 'm') start.setMonth(start.getMonth() - n);
-      if (match[2] === 'y') start.setFullYear(start.getFullYear() - n);
-      history = history.filter((point: any) => new Date(point.date) >= start);
+    } else if (req.query.period) {
+      const start = getPeriodStart(String(req.query.period));
+      if (start === undefined) { res.status(400).json({ success: false, code: 400, message: 'period must use 1d, 1w, 1m, 3m, 6m, ytd, 1y, 5y or all.' }); return; }
+      if (start) history = history.filter((point: any) => new Date(point.date) >= start);
     }
     history.sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
     res.status(200).json({ success: true, code: 200, data: { country: record.country, code: record.code, name: record.name, currency: record.currency, history, count: history.length } });
