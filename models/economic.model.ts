@@ -54,6 +54,9 @@ interface IBudgetHistory {
 }
 
 interface IGDPGrowthQuarterly extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   previous_value?: number;
   quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4';
@@ -73,6 +76,9 @@ interface IGDPGrowthQuarterly extends Document {
 }
 
 interface IGDPGrowthAnnual extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   previous_value?: number;
   year: number;
@@ -91,6 +97,9 @@ interface IGDPGrowthAnnual extends Document {
 }
 
 interface IGovernmentGDPValue extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   previous_value?: number;
   current_month?: 'Jan' | 'Feb' | 'Mar' | 'Apr' | 'May' | 'Jun' | 'Jul' | 'Aug' | 'Sep' | 'Oct' | 'Nov' | 'Dec';
@@ -106,6 +115,9 @@ interface IGovernmentGDPValue extends Document {
 }
 
 interface IInterestRate extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   previous_value?: number;
   effective_date: Date;
@@ -125,6 +137,9 @@ interface IInterestRate extends Document {
 }
 
 interface IInflationRate extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   previous_value?: number;
   month: 'Jan' | 'Feb' | 'Mar' | 'Apr' | 'May' | 'Jun' | 'Jul' | 'Aug' | 'Sep' | 'Oct' | 'Nov' | 'Dec';
@@ -144,6 +159,9 @@ interface IInflationRate extends Document {
 }
 
 interface IUnemploymentRate extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   previous_value?: number;
   quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4';
@@ -162,6 +180,9 @@ interface IUnemploymentRate extends Document {
 }
 
 interface IBalanceOfTrade extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_balance: number;
   previous_balance?: number;
   month: 'Jan' | 'Feb' | 'Mar' | 'Apr' | 'May' | 'Jun' | 'Jul' | 'Aug' | 'Sep' | 'Oct' | 'Nov' | 'Dec';
@@ -181,6 +202,9 @@ interface IBalanceOfTrade extends Document {
 }
 
 interface IGovernmentDebtToGDP extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   previous_value?: number;
   year: number;
@@ -199,6 +223,9 @@ interface IGovernmentDebtToGDP extends Document {
 }
 
 interface IGovernmentDebtValue extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   current_month?: 'Jan' | 'Feb' | 'Mar' | 'Apr' | 'May' | 'Jun' | 'Jul' | 'Aug' | 'Sep' | 'Oct' | 'Nov' | 'Dec';
   current_year: number;
@@ -212,6 +239,9 @@ interface IGovernmentDebtValue extends Document {
 }
 
 interface IGovernmentBudgetValue extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   previous_value?: number;
   month: 'Jan' | 'Feb' | 'Mar' | 'Apr' | 'May' | 'Jun' | 'Jul' | 'Aug' | 'Sep' | 'Oct' | 'Nov' | 'Dec';
@@ -231,6 +261,9 @@ interface IGovernmentBudgetValue extends Document {
 }
 
 interface IGovernmentRevenues extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   previous_value?: number;
   month: 'Jan' | 'Feb' | 'Mar' | 'Apr' | 'May' | 'Jun' | 'Jul' | 'Aug' | 'Sep' | 'Oct' | 'Nov' | 'Dec';
@@ -247,6 +280,9 @@ interface IGovernmentRevenues extends Document {
 }
 
 interface IFiscalExpenditure extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   previous_value?: number;
   month: 'Jan' | 'Feb' | 'Mar' | 'Apr' | 'May' | 'Jun' | 'Jul' | 'Aug' | 'Sep' | 'Oct' | 'Nov' | 'Dec';
@@ -263,6 +299,9 @@ interface IFiscalExpenditure extends Document {
 }
 
 interface IGovernmentSpending extends Document {
+  country: string;
+  country_code?: string;
+  region?: string;
   current_value: number;
   previous_value?: number;
   year: number;
