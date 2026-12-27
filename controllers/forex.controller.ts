@@ -1997,6 +1997,6 @@ export const getForexByRegion = async (req: Request, res: Response): Promise<voi
     if (excluded.size) clauses.push({ from_code: { $nin: [...excluded] }, to_code: { $nin: [...excluded] } });
     const query = { $and: clauses };
     const data = await Forex.find(query).sort({ code: 1 }).lean();
-    res.status(200).json({ success: true, code: 200, count: data.length, filters: { region, excludeCountries: excludedCountries, excludeRegions }, data });
+    res.status(200).json({ success: true, code: 200, count: data.length, filters: { region, excludeCountries: excludedCountries, excludeRegions: excludedRegions }, data });
   } catch (error: any) { res.status(400).json({ success: false, code: 400, message: error.message }); }
 };
