@@ -144,7 +144,6 @@ export const getMutualFundCategories = async (req: Request, res: Response): Prom
     if (req.query.country_code) filter.country_code = String(req.query.country_code).trim().toUpperCase();
     if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     if (req.query.country) filter.country = countryFilter(String(req.query.country));
-    if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     const data = await MutualFund.distinct('category', filter);
     res.status(200).json({ success: true, code: 200, data: data.sort((a: string, b: string) => a.localeCompare(b)) });
   } catch (error: any) { res.status(500).json({ success: false, code: 500, message: 'Unable to fetch categories.', error: error.message }); }
