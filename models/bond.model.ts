@@ -1,4 +1,5 @@
 import './strictUpdateValidation';
+import { isValidCountryCode } from '../utils/countryCode';
 import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IYieldHistoryEntry {
@@ -8,7 +9,7 @@ export interface IYieldHistoryEntry {
 }
 
 export interface IBond extends Document {
-  code: string; name: string; country: string; issuer: string; category: string;
+  code: string; name: string; country: string; country_code?: string; issuer: string; category: string;
   yield: number; percentage_change: number; monthly_change?: number; yearly_change?: number;
   previous_yield?: number; highest_yield?: number; lowest_yield?: number;
   price?: number | null; coupon?: number | null; maturity_date?: Date | null;
@@ -27,6 +28,7 @@ const bondSchema = new Schema<IBond>({
   code: { type: String, required: true, unique: true, trim: true, lowercase: true, index: true },
   name: { type: String, required: true, trim: true },
   country: { type: String, required: true, trim: true, index: true },
+  country_code: { type: String, trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } },
   issuer: { type: String, required: true, trim: true },
   category: { type: String, required: true, trim: true, index: true },
   // Negative yields are valid market observations in some jurisdictions.
@@ -48,6 +50,7 @@ const bondSchema = new Schema<IBond>({
   last_updated: { type: Date, default: Date.now, index: true },
 }, { timestamps: true, versionKey: false });
 
+bondSchema.index({ country_code: 1, term_to_maturity: 1 });
 bondSchema.index({ country: 1, term_to_maturity: 1 });
 bondSchema.index({ country: 1, category: 1 });
 bondSchema.index({ yield: -1 });
