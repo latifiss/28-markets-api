@@ -1,5 +1,7 @@
 import express from 'express';
 import {
+  getForexByCountry,
+  getForexByRegion,
   createForex,
   getAllForex,
   getForex,
@@ -28,6 +30,10 @@ import {
 } from '../controllers/forex.controller';
 
 const router = express.Router();
+
+// Geography routes must precede dynamic /:code routes.
+router.get('/country/:countryCode', getForexByCountry);
+router.get('/region/:regionCode', getForexByRegion);
 
 // Public routes
 router.post('/', createForex);
