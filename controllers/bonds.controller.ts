@@ -181,7 +181,7 @@ export const updateBond = async (req: Request, res: Response): Promise<void> => 
     delete body.q4_forecast;
     delete body.yield_history;
     const update: any = { $set: {} };
-    const allowed = ['name','country','issuer','category','percentage_change','monthly_change','yearly_change','previous_yield','highest_yield','lowest_yield','price','coupon','maturity_date','term_to_maturity','last_updated'];
+    const allowed = ['name','country','country_code','issuer','category','percentage_change','monthly_change','yearly_change','previous_yield','highest_yield','lowest_yield','price','coupon','maturity_date','term_to_maturity','last_updated'];
     for (const field of allowed) if (body[field] !== undefined) update.$set[field] = body[field];
     if (body.term_to_maturity) {
       const term = parseTerm(body.term_to_maturity);
