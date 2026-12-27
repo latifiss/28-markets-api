@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { resolveHistoryDateRange } from '../utils/historyDateRange';
 import Pump from '../models/pump.model';
 import { deleteCacheByPattern, getOrSetCache } from '../lib/cache';
+import { createGeographyHandlers } from './geography.controller';
 
 const invalidatePumpCache = async (): Promise<void> => {
   await deleteCacheByPattern('pumps:*');
@@ -412,3 +413,7 @@ export const getPumpPriceHistory = async (req: Request, res: Response): Promise<
     res.status(500).json({ success: false, code: 500, message: 'Unable to fetch pump price history' });
   }
 };
+
+const pumpGeography = createGeographyHandlers(Pump);
+export const getPumpsByCountry = pumpGeography.byCountry;
+export const getPumpsByRegion = pumpGeography.byRegion;
