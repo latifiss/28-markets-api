@@ -3,7 +3,7 @@ import { resolveHistoryDateRange, filterHistoryByRange, filterHistoryByAvailable
 import Forex, { PriceHistory } from '../models/forex.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 import { publishForexUpdate } from '../lib/realtime/ws';
-import { currencyCodesForCountry, currencyCodesForRegion, currenciesForCountries } from '../utils/currencyGeography';
+import { currencyCodesForCountry, currencyCodesForRegion, currenciesForCountries, supportedCurrencyCodes } from '../utils/currencyGeography';
 import { normalizeCountryCode, normalizeRegionCode, REGION_CODES } from '../utils/countryRegion';
 
 const invalidateCache = async (code: string | null = null): Promise<void> => {
@@ -1969,7 +1969,7 @@ const forexGeographyQuery = (regionCode: string, excludedCountries: string[], ex
   includedCurrencies = includedCurrencies.filter((code) => !excludedCurrencyCodes.has(code));
   return { $or: [{ from_code: { $in: includedCurrencies } }, { to_code: { $in: includedCurrencies } }] };
 };
-const awaitlessCurrencyMap = () => ({ USD: 1, EUR: 1, GBP: 1, GHS: 1, NGN: 1, ZAR: 1, KES: 1, UGX: 1, TZS: 1, RWF: 1, XOF: 1, XAF: 1, MAD: 1, EGP: 1, DZD: 1, TND: 1, LYD: 1, ETB: 1, SOS: 1, SDG: 1, SSP: 1, INR: 1, PKR: 1, BDT: 1, LKR: 1, NPR: 1, CNY: 1, JPY: 1, KRW: 1, HKD: 1, TWD: 1, SGD: 1, MYR: 1, THB: 1, IDR: 1, PHP: 1, VND: 1, AUD: 1, NZD: 1, FJD: 1, CAD: 1, MXN: 1, BRL: 1, ARS: 1, CLP: 1, COP: 1, PEN: 1, UYU: 1, CHF: 1, SEK: 1, NOK: 1, DKK: 1, PLN: 1, CZK: 1, HUF: 1, RON: 1, BGN: 1, TRY: 1, RUB: 1, UAH: 1, ILS: 1, SAR: 1, AED: 1, QAR: 1, KWD: 1, BHD: 1, OMR: 1, JOD: 1, IRR: 1, IQD: 1, XCD: 1, BSD: 1, BBD: 1, JMD: 1, DOP: 1, CRC: 1, GTQ: 1, PAB: 1 });
+const awaitlessCurrencyMap = () => Object.fromEntries(supportedCurrencyCodes.map((code) => [code, 1]));
 
 export const getForexByCountry = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -1993,7 +1993,9 @@ export const getForexByRegion = async (req: Request, res: Response): Promise<voi
     const currencies = (region === 'WORLD'
       ? Object.keys(awaitlessCurrencyMap())
       : currencyCodesForRegion(region as any)).filter((code) => !excluded.has(code));
-    const query = { $or: [{ from_code: { $in: currencies } }, { to_code: { $in: currencies } }] };
+    const clauses: any[] = [{ $or: [{ from_code: { $in: currencies } }, { to_code: { $in: currencies } }] }];
+    if (excluded.size) clauses.push({ from_code: { $nin: [...excluded] }, to_code: { $nin: [...excluded] } });
+    const query = { $and: clauses };
     const data = await Forex.find(query).sort({ code: 1 }).lean();
     res.status(200).json({ success: true, code: 200, count: data.length, filters: { region, excludeCountries: excludedCountries, excludeRegions }, data });
   } catch (error: any) { res.status(400).json({ success: false, code: 400, message: error.message }); }
