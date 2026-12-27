@@ -16,7 +16,7 @@ import { publishStockUpdate } from '../lib/realtime/ws';
 
 const stockProfileFilter = (exchangeSymbol: string | string[], query: Request['query']): Record<string, any> => {
   const filter: Record<string, any> = {
-    'about.exchange_symbol': { $regex: new RegExp('^' + String(exchangeSymbol) + ' },
+    'about.exchange_symbol': { $regex: new RegExp('^' + String(exchangeSymbol) + String.fromCharCode(36), 'i') },
   };
   if (query.country_code) filter['about.country_code'] = normalizeCountryCode(query.country_code);
   if (query.region) filter['about.region'] = normalizeRegionCode(query.region);
@@ -3596,15 +3596,7 @@ export const bulkImportCompanies = async (
       errorId: `ERR-${Date.now()}`,
     });
   }
-};, 'i') },
-  };
-  if (query.country_code) filter['about.country_code'] = normalizeCountryCode(query.country_code);
-  if (query.region) filter['about.region'] = normalizeRegionCode(query.region);
-  return filter;
-};
 
-const stockRegionCacheKey = (query: Request['query']): string =>
-  ':' + (query.country_code ? normalizeCountryCode(query.country_code) : 'all') + ':' + (query.region ? normalizeRegionCode(query.region) : 'all');
 const invalidateCompanyCache = async (
   company_id: string,
   ticker_symbol?: string | string[],
