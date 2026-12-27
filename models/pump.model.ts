@@ -1,4 +1,6 @@
 import './strictUpdateValidation';
+import { countryRegionPlugin } from '../utils/countryRegionPlugin';
+import { isValidCountryCode } from '../utils/countryCode';
 import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IPumpPriceHistoryEntry {
@@ -38,6 +40,9 @@ const priceHistoryEntrySchema = new Schema<IPumpPriceHistoryEntry>(
 const pumpSchema = new Schema<IPump>(
   {
     code: { type: String, required: true, trim: true, uppercase: true, unique: true },
+    country: { type: String, default: 'Ghana', trim: true, index: true },
+    country_code: { type: String, default: 'GH', trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } },
+    region: { type: String, trim: true, uppercase: true, index: true },
     brand_code: { type: String, required: true, trim: true, uppercase: true, unique: true },
     brand: { type: String, required: true, trim: true },
     petrol_code: { type: String, required: true, trim: true, uppercase: true, default: 'PMS' },
@@ -55,6 +60,7 @@ const pumpSchema = new Schema<IPump>(
   { timestamps: true },
 );
 
+pumpSchema.plugin(countryRegionPlugin);
 pumpSchema.index({ brand: 1 });
 pumpSchema.index({ 'price_history.date': -1 });
 
