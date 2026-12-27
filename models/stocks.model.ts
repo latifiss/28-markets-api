@@ -1,5 +1,6 @@
 import './strictUpdateValidation';
 import { isValidCountryCode } from '../utils/countryCode';
+import { countryRegionPlugin } from '../utils/countryRegionPlugin';
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
 interface IAbout {
@@ -17,6 +18,7 @@ interface IAbout {
   number_of_employees?: string;
   country: string;
   country_code?: string;
+  region?: string;
   currency: string;
   chief_executive_officer?: string;
 }
@@ -433,6 +435,8 @@ const aboutSchema = new Schema<IAbout>(
   },
   { _id: false },
 );
+
+aboutSchema.plugin(countryRegionPlugin);
 
 const ProfileSchema = new Schema<IProfile>(
   {
