@@ -1,4 +1,5 @@
 import './strictUpdateValidation';
+import { countryRegionPlugin } from '../utils/countryRegionPlugin';
 import { isValidCountryCode } from '../utils/countryCode';
 import mongoose, { Document, Schema } from 'mongoose';
 
@@ -50,6 +51,7 @@ const bondSchema = new Schema<IBond>({
   last_updated: { type: Date, default: Date.now, index: true },
 }, { timestamps: true, versionKey: false });
 
+bondSchema.plugin(countryRegionPlugin);
 bondSchema.index({ country_code: 1, term_to_maturity: 1 });
 bondSchema.index({ country: 1, term_to_maturity: 1 });
 bondSchema.index({ country: 1, category: 1 });
