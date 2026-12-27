@@ -21,7 +21,7 @@ for (const region of REGION_CODES) {
 }
 
 // All ISO alpha-2 codes, including territories not assigned to one of the six market regions.
-const ISO_COUNTRY_CODES = new Set(
+export const ISO_COUNTRY_CODES: ReadonlySet<string> = new Set(
   [...countryToRegion.keys(), 'AQ', 'BV', 'GS', 'HM', 'IO', 'PN', 'TF', 'UM']
 );
 
