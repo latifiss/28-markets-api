@@ -37,7 +37,7 @@ export interface IEconomicObservation extends Document {
 
 const economicObservationSchema = new Schema<IEconomicObservation>({
   country: { type: String, required: true, trim: true, default: 'Ghana', index: true },
-  country_code: { type: String, trim: true, uppercase: true, default: 'GH', index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } },
+  country_code: { type: String, trim: true, uppercase: true, index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } },
   sector: { type: String, required: true, enum: ECONOMIC_SECTORS, index: true },
   institution: { type: String, required: true, trim: true, maxlength: 160 },
   metric: { type: String, required: true, trim: true, maxlength: 180, index: true },
