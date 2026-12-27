@@ -16,23 +16,7 @@ import { publishStockUpdate } from '../lib/realtime/ws';
 
 const stockProfileFilter = (exchangeSymbol: string, query: Request['query']): Record<string, any> => {
   const filter: Record<string, any> = {
-    'about.exchange_symbol': { $regex: new RegExp(`^${exchangeSymbol}import type { Request, Response } from 'express';
-import { deriveCountryRegion, getRegionByCountryCode, normalizeCountryCode, normalizeRegionCode } from '../utils/countryRegion';
-import { resolveHistoryDateRange, filterHistoryByRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
-import mongoose from 'mongoose';
-import {
-  Profile,
-  Statistics,
-  Dividends,
-  Earnings,
-  Financial,
-  Holders,
-  PriceHistory,
-} from '../models/stocks.model';
-import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
-import { publishStockUpdate } from '../lib/realtime/ws';
-
-, 'i') },
+    'about.exchange_symbol': { $regex: new RegExp('^' + exchangeSymbol + '$', 'i') },
   };
   if (query.country_code) filter['about.country_code'] = normalizeCountryCode(query.country_code);
   if (query.region) filter['about.region'] = normalizeRegionCode(query.region);
@@ -40,8 +24,7 @@ import { publishStockUpdate } from '../lib/realtime/ws';
 };
 
 const stockRegionCacheKey = (query: Request['query']): string =>
-  `:${query.country_code ? normalizeCountryCode(query.country_code) : 'all'}:${query.region ? normalizeRegionCode(query.region) : 'all'}`;
-
+  ':' + (query.country_code ? normalizeCountryCode(query.country_code) : 'all') + ':' + (query.region ? normalizeRegionCode(query.region) : 'all');
 const invalidateCompanyCache = async (
   company_id: string,
   ticker_symbol?: string | string[],
