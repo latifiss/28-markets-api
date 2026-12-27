@@ -1,4 +1,5 @@
 import { isValidCountryCode } from '../utils/countryCode';
+import { countryRegionPlugin } from '../utils/countryRegionPlugin';
 import mongoose, { Schema, Document } from 'mongoose';
 
 export const ECONOMIC_SECTORS = [
@@ -61,6 +62,8 @@ economicObservationSchema.index({ country_code: 1, sector: 1, metric: 1, observe
 economicObservationSchema.index({ country: 1, sector: 1, metric: 1, observed_at: -1 });
 economicObservationSchema.index({ country: 1, institution: 1, observed_at: -1 });
 economicObservationSchema.index({ country: 1, observed_at: -1 });
+
+economicObservationSchema.plugin(countryRegionPlugin);
 
 export const EconomicObservation = mongoose.models.EconomicObservation ||
   mongoose.model<IEconomicObservation>('EconomicObservation', economicObservationSchema);
