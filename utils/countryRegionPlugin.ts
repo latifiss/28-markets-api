@@ -13,7 +13,7 @@ export const countryRegionPlugin = (schema: Schema): void => {
     schema.add({ region: { type: String, enum: ['AF', 'NA', 'SA', 'EU', 'AS', 'OC'], index: true } });
   }
 
-  (schema as any).pre('validate', function () {
+  (schema as any).pre('validate', function (this: any) {
     const document = this as any;
     const code = normalizeCountryCode(document.country_code);
     if (!code) {
