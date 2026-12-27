@@ -1,3 +1,4 @@
+import { isValidCountryCode } from '../utils/countryCode';
 import mongoose, { Schema, Document } from 'mongoose';
 
 export const ECONOMIC_SECTORS = [
@@ -12,6 +13,7 @@ export const ECONOMIC_SECTORS = [
 
 export interface IEconomicObservation extends Document {
   country: string;
+  country_code?: string;
   sector: string;
   institution: string;
   metric: string;
@@ -35,6 +37,7 @@ export interface IEconomicObservation extends Document {
 
 const economicObservationSchema = new Schema<IEconomicObservation>({
   country: { type: String, required: true, trim: true, default: 'Ghana', index: true },
+  country_code: { type: String, trim: true, uppercase: true, default: 'GH', index: true, validate: { validator: isValidCountryCode, message: 'country_code must be a valid ISO 3166-1 alpha-2 code.' } },
   sector: { type: String, required: true, enum: ECONOMIC_SECTORS, index: true },
   institution: { type: String, required: true, trim: true, maxlength: 160 },
   metric: { type: String, required: true, trim: true, maxlength: 180, index: true },
@@ -54,6 +57,7 @@ const economicObservationSchema = new Schema<IEconomicObservation>({
   metadata: { type: Schema.Types.Mixed, default: {} },
 }, { timestamps: true, strict: 'throw', toJSON: { virtuals: true }, toObject: { virtuals: true } });
 
+economicObservationSchema.index({ country_code: 1, sector: 1, metric: 1, observed_at: -1 });
 economicObservationSchema.index({ country: 1, sector: 1, metric: 1, observed_at: -1 });
 economicObservationSchema.index({ country: 1, institution: 1, observed_at: -1 });
 economicObservationSchema.index({ country: 1, observed_at: -1 });
