@@ -73,17 +73,17 @@ async function backfillCountryRegions(): Promise<void> {
       for await (const document of cursor) {
         scanned += 1;
         const countryData = isProfile ? document.about || {} : document;
-        const rawCode = countryData.country_code;
-        const code = rawCode
-          ? normalizeCountryCode(rawCode)
-          : getCountryCodeByName(countryData.country);
-
-        if (!code) {
-          skipped += 1;
-          continue;
-        }
-
         try {
+          const rawCode = countryData.country_code;
+          const code = rawCode
+            ? normalizeCountryCode(rawCode)
+            : getCountryCodeByName(countryData.country);
+
+          if (!code) {
+            skipped += 1;
+            continue;
+          }
+
           const region = getRegionByCountryCode(code);
           operations.push({
             updateOne: {
