@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { resolveHistoryDateRange, filterHistoryByAvailableDays } from '../utils/historyDateRange';
 import mongoose from 'mongoose';
 import ForexInterbank, { PriceHistory } from '../models/forexInterbank.model';
+import { createGeographyHandlers } from './geography.controller';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 import { publishForexInterbankUpdate } from '../lib/realtime/ws';
 
@@ -1227,3 +1228,6 @@ export const clearPriceHistory = async (
     });
   }
 };
+const interbankGeography = createGeographyHandlers(ForexInterbank);
+export const getInterbankPairsByCountry = interbankGeography.byCountry;
+export const getInterbankPairsByRegion = interbankGeography.byRegion;
