@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import ETF from '../models/etfs.model';
+import { createGeographyHandlers } from './geography.controller';
 import { normalizeRegionCode } from '../utils/countryRegion';
 import { getCache, setCache, deleteCacheByPattern } from '../lib/cache';
 
@@ -234,3 +235,7 @@ export const deleteETF = async (req: Request, res: Response): Promise<void> => {
     res.status(200).json({ success: true, code: 200, message: 'ETF deleted successfully.' });
   } catch (error: any) { res.status(500).json({ success: false, code: 500, message: 'Unable to delete etf.', error: error.message }); }
 };
+
+const etfGeography = createGeographyHandlers(ETF);
+export const getETFByCountry = etfGeography.byCountry;
+export const getETFByRegion = etfGeography.byRegion;
