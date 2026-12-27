@@ -10,7 +10,7 @@ export interface IYieldHistoryEntry {
 }
 
 export interface IBond extends Document {
-  code: string; name: string; country: string; country_code?: string; issuer: string; category: string;
+  code: string; name: string; country: string; country_code?: string; region?: string; issuer: string; category: string;
   yield: number; percentage_change: number; monthly_change?: number; yearly_change?: number;
   previous_yield?: number; highest_yield?: number; lowest_yield?: number;
   price?: number | null; coupon?: number | null; maturity_date?: Date | null;
