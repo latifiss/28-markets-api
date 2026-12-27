@@ -1,5 +1,7 @@
 import express from 'express';
 import {
+  getPumpsByCountry,
+  getPumpsByRegion,
   getAllPumps,
   getPumpBrands,
   getPumpByBrandCode,
@@ -14,6 +16,10 @@ import {
 } from '../controllers/pumps.controller';
 
 const router = express.Router();
+
+// Geography filters.
+router.get('/country/:countryCode', getPumpsByCountry);
+router.get('/region/:regionCode', getPumpsByRegion);
 
 // Keep specific paths above the brand-code parameter route.
 router.get('/brands', getPumpBrands);
