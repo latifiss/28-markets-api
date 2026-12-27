@@ -1,5 +1,7 @@
 import express, { Request, Response } from 'express';
 import {
+  getEconomicDataByCountry,
+  getEconomicDataByRegion,
   createGDPGrowthQuarterly,
   getAllGDPGrowthQuarterly,
   getLatestGDPGrowthQuarterly,
@@ -83,6 +85,9 @@ import {
 import { setCache, getCache } from '../lib/cache';
 
 const router = express.Router();
+
+router.get('/country/:countryCode', getEconomicDataByCountry);
+router.get('/region/:regionCode', getEconomicDataByRegion);
 
 router.post('/gdp-growth-quarterly', createGDPGrowthQuarterly);
 router.put('/gdp-growth-quarterly/:id', updateGDPGrowthQuarterly);
