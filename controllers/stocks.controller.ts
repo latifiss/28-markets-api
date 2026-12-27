@@ -13,6 +13,7 @@ import {
 } from '../models/stocks.model';
 import { setCache, getCache, deleteCacheByPattern } from '../lib/cache';
 import { publishStockUpdate } from '../lib/realtime/ws';
+import { createGeographyHandlers } from './geography.controller';
 
 const stockProfileFilter = (exchangeSymbol: string | string[], query: Request['query']): Record<string, any> => {
   const filter: Record<string, any> = {
@@ -3597,3 +3598,7 @@ export const bulkImportCompanies = async (
     });
   }
 };
+
+const stockGeography = createGeographyHandlers(Profile, { countryField: 'about.country_code', regionField: 'about.region' });
+export const getStocksByCountry = stockGeography.byCountry;
+export const getStocksByRegion = stockGeography.byRegion;
