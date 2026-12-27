@@ -4,8 +4,9 @@ import { getCache, setCache, deleteCacheByPattern } from '../lib/cache';
 
 const CACHE = 'mutual-funds';
 const numeric = (value: unknown): boolean => value !== undefined && value !== null && value !== '' && Number.isFinite(Number(value));
-const countryFilter = (country: string) => new RegExp('^' + country.replace(/[.*+?^${}()|[\]\\]/g, '\\const countryFilter = (country: string) => new RegExp('^' + country.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&') + '$', 'i');
-') + 'const codeValue = (value: unknown) => String(value || '').trim().toLowerCase();
+const countryFilter = (country: string) => new RegExp('^' + country.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i');
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const codeValue = (value: unknown) => String(value || '').trim().toLowerCase();
 const invalidateCache = async (country?: string, code?: string): Promise<void> => {
   await deleteCacheByPattern(`${CACHE}:*`);
   if (country && code) await deleteCacheByPattern(`${CACHE}:${country.toLowerCase()}:${code.toLowerCase()}:*`);
