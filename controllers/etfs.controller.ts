@@ -113,6 +113,7 @@ export const getETFs = async (req: Request, res: Response): Promise<void> => {
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
     const filter: any = {};
+    if (req.query.country_code) filter.country_code = String(req.query.country_code).trim().toUpperCase();
     if (req.query.country) filter.country = countryFilter(String(req.query.country));
     if (req.query.category) filter.category = new RegExp(escapeRegex(String(req.query.category)), 'i');
     if (req.query.status) filter.status = String(req.query.status);
@@ -137,7 +138,9 @@ export const getETFCountries = async (_req: Request, res: Response): Promise<voi
 
 export const getETFCategories = async (req: Request, res: Response): Promise<void> => {
   try {
-    const filter = req.query.country ? { country: countryFilter(String(req.query.country)) } : {};
+    const filter: Record<string, any> = {};
+    if (req.query.country_code) filter.country_code = String(req.query.country_code).trim().toUpperCase();
+    if (req.query.country) filter.country = countryFilter(String(req.query.country));
     const data = await ETF.distinct('category', filter);
     res.status(200).json({ success: true, code: 200, data: data.sort((a: string, b: string) => a.localeCompare(b)) });
   } catch (error: any) { res.status(500).json({ success: false, code: 500, message: 'Unable to fetch categories.', error: error.message }); }
