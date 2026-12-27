@@ -15,6 +15,7 @@ export const ECONOMIC_SECTORS = [
 export interface IEconomicObservation extends Document {
   country: string;
   country_code?: string;
+  region?: string;
   sector: string;
   institution: string;
   metric: string;
