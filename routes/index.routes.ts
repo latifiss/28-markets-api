@@ -10,8 +10,11 @@ import {
   updateIndexPrice,
 } from '../controllers/index.controller';
 
+import { getIndexByCountry, getIndexByRegion } from '../controllers/index.controller';
 const router = express.Router();
 
+router.get('/country/:countryCode', getIndexByCountry);
+router.get('/region/:regionCode', getIndexByRegion);
 router.get('/', getAllIndices);
 router.post('/', createIndex);
 router.get('/:code', getIndexByCode);
