@@ -1,5 +1,6 @@
 import {
   deriveCountryRegion,
+  ISO_COUNTRY_CODES,
   getRegionByCountryCode,
   isValidRegionCode,
   normalizeCountryCode,
@@ -7,6 +8,9 @@ import {
 } from '../../utils/countryRegion';
 
 describe('country region reference', () => {
+  it('contains all 249 ISO 3166-1 alpha-2 codes', () => {
+    expect(ISO_COUNTRY_CODES.size).toBe(249);
+  });
   it.each([
     ['GH', 'AF'],
     ['NG', 'AF'],
