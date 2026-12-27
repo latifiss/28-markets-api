@@ -5,7 +5,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IMutualFundHistoryPoint { date: Date; nav: number; percentage_change?: number; }
 export interface IMutualFund extends Document {
-  code: string; name: string; country: string; country_code?: string; provider: string; category: string;
+  code: string; name: string; country: string; country_code?: string; region?: string; provider: string; category: string;
   fund_type?: string; currency: string; nav: number; nav_date: Date; previous_nav?: number;
   percentage_change?: number; expense_ratio?: number; management_fee?: number;
   assets_under_management?: number; minimum_investment?: number; benchmark?: string;
