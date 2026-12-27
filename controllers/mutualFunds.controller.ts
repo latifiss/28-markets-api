@@ -117,7 +117,6 @@ export const getMutualFunds = async (req: Request, res: Response): Promise<void>
     if (req.query.country_code) filter.country_code = String(req.query.country_code).trim().toUpperCase();
     if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     if (req.query.country) filter.country = countryFilter(String(req.query.country));
-    if (req.query.region) filter.region = normalizeRegionCode(req.query.region);
     if (req.query.category) filter.category = new RegExp(escapeRegex(String(req.query.category)), 'i');
     if (req.query.status) filter.status = String(req.query.status);
     if (req.query.currency) filter.currency = String(req.query.currency).toUpperCase();
