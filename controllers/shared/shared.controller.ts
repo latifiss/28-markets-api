@@ -99,6 +99,10 @@ export const getSharedData = async (req: Request, res: Response): Promise<void> 
     const rawInclude = parseList(req.query.include);
     const presetValue = req.params.preset || req.query.preset;
     const preset = typeof presetValue === 'string' ? presetValue.toLowerCase() : '';
+    if (preset && !PRESETS[preset]) {
+      res.status(400).json({ success: false, code: 400, message: 'Unknown shared preset.', details: { supported: Object.keys(PRESETS) } });
+      return;
+    }
     const requested = rawInclude.length
       ? rawInclude
       : PRESETS[preset] || DATASET_KEYS;
