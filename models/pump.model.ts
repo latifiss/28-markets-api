@@ -11,6 +11,9 @@ export interface IPumpPriceHistoryEntry {
 
 export interface IPump extends Document {
   code: string;
+  country: string;
+  country_code?: string;
+  region?: string;
   brand_code: string;
   brand: string;
   petrol_code: string;
