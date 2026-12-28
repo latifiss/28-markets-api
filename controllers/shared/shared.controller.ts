@@ -17,7 +17,7 @@ import {
 } from '../../models/economic.model';
 import { EconomicObservation } from '../../models/local.model';
 import { currencyCodesForCountry, currencyCodesForRegion } from '../../utils/currencyGeography';
-import { normalizeCountryCode, normalizeRegionCode } from '../../utils/countryRegion';
+import { normalizeCountryCode, normalizeRegionCode, type RegionCode } from '../../utils/countryRegion';
 
 type DatasetKey =
   | 'forex' | 'forex_interbank' | 'stocks' | 'commodities' | 'crypto'
@@ -153,7 +153,7 @@ export const getSharedData = async (req: Request, res: Response): Promise<void> 
     const currencyCodes = filter.country_code
       ? currencyCodesForCountry(String(filter.country_code))
       : filter.region
-        ? currencyCodesForRegion(String(filter.region))
+        ? currencyCodesForRegion(filter.region as RegionCode)
         : [];
 
     const tasks = await Promise.allSettled(include.map(async (key) => {
