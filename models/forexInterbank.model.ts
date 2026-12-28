@@ -54,6 +54,9 @@ priceHistorySchema.index({ bank_code: 1, 'history.date': -1 });
 export const PriceHistory = mongoose.model<IPriceHistory>('ForexInterbankPriceHistory', priceHistorySchema);
 
 export interface IForexInterbank extends Document {
+  country?: string;
+  country_code?: string;
+  region?: string;
   bankName: string;
   bankCode: string;
   code: string;
