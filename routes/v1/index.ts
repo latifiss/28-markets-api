@@ -16,6 +16,7 @@ import eventRoutes from '../event.routes';
 import pumpRoutes from '../pumps.routes';
 import mutualFundsRoutes from '../mutualFunds.routes';
 import etfsRoutes from '../etfs.routes';
+import sharedRoutes from '../shared.routes';
 
 const router = express.Router();
 
@@ -59,6 +60,8 @@ router.get('/', (_req, res) => {
       '/api/v1/equities/region/:regionCode',
       '/api/v1/equities/companies/:company_id/profile',
       '/api/v1/equities/companies/:company_id/prices/history',
+      '/api/v1/shared',
+      '/api/v1/shared/all',
       '/api/v1/events',
       '/api/v1/events/type/:type',
       '/api/v1/events/state/:state',
@@ -84,5 +87,6 @@ router.use('/mutual-funds', mutualFundsRoutes);
 router.use('/etfs', etfsRoutes);
 router.use('/equities', stockRoutes);
 router.use('/events', eventRoutes);
+router.use('/shared', sharedRoutes);
 
 export default router;
