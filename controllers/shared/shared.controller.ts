@@ -73,9 +73,12 @@ const getDataset = async (
       ? find(Forex, { $or: [{ from_code: { $in: currencyCodes } }, { to_code: { $in: currencyCodes } }] })
       : find(Forex, {});
     case 'forex_interbank': return find(ForexInterbank);
-    case 'stocks': return find(Profile, Object.keys(filter).length
-      ? { ...filter, 'about.country_code': filter.country_code, 'about.region': filter.region }
-      : {});
+    case 'stocks': {
+      const stockFilter: Record<string, unknown> = {};
+      if (filter.country_code) stockFilter['about.country_code'] = filter.country_code;
+      if (filter.region) stockFilter['about.region'] = filter.region;
+      return find(Profile, stockFilter);
+    }
     case 'commodities': return find(Commodity, {});
     case 'crypto': return find(Crypto, {});
     case 'indices': return find(Index);
@@ -128,6 +131,8 @@ export const getSharedData = async (req: Request, res: Response): Promise<void> 
     }
 
     const filter: Record<string, unknown> = {};
+    if (!req.query.country && (preset === 'ghana' || preset === 'local')) filter.country_code = 'GH';
+    if (!req.query.region && preset === 'africa') filter.region = 'AF';
     if (req.query.country) {
       const countryCode = normalizeCountryCode(String(req.query.country));
       if (!countryCode) {
