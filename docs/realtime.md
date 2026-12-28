@@ -1,140 +1,133 @@
 # Realtime WebSockets
 
-This API exposes a WebSocket endpoint for **real-time updates** when data changes (forex, commodity, crypto, forexInterbank, stocks).
+The API exposes a WebSocket endpoint for database-driven real-time updates. REST GET endpoints remain unchanged and continue to work. Clients connect once and receive new/updated/deleted records automatically without polling or making another GET request.
 
 ## Endpoint
 
-- **WebSocket URL**: `ws://<host>:<port>/ws`
-- **Custom path (optional)**: set `WS_PATH=/ws` (or another path) in your environment.
+- WebSocket URL: `ws://<host>:<port>/ws`
+- Production: `wss://<api-host>/ws`
+- Optional custom path: set `WS_PATH=/ws`.
 
-### Subscribe on connect (query string)
+Subscribe on connection:
 
-You can pre-subscribe to one or more topics by passing a `topics` query param:
+```text
+wss://<api-host>/ws?topics=forex,crypto,shared
+```
 
-- Example: `ws://localhost:6060/ws?topics=forex,crypto,stocks`
-
-## Topics
-
-Subscribe to broad topics (all updates in a category) or per-entity topics (only updates for a specific item).
-
-- **Forex**
-  - Broad: `forex`
-  - Per-pair: `forex:<code>` (example: `forex:USDGHS`)
-- **Commodity**
-  - Broad: `commodity`
-  - Per-item: `commodity:<code>`
-- **Crypto**
-  - Broad: `crypto`
-  - Per-coin: `crypto:<SYMBOL>` (example: `crypto:BTC`)
-- **Forex Interbank**
-  - Broad: `forexInterbank`
-  - Per-bank: `forexInterbank:<bankCode>`
-  - Per-code: `forexInterbank:code:<code>`
-- **Stocks**
-  - Broad: `stocks`
-  - Per-company: `stocks:<company_id>`
-  - Per-ticker: `stocks:ticker:<ticker_symbol>`
-
-## Client messages (subscribe/unsubscribe/ping)
-
-Send JSON messages from the client:
+Or subscribe after connecting:
 
 ```json
 { "type": "subscribe", "topic": "forex" }
 ```
 
-```json
-{ "type": "unsubscribe", "topic": "forex" }
-```
+Unsubscribe and heartbeat:
 
 ```json
+{ "type": "unsubscribe", "topic": "forex" }
 { "type": "ping" }
 ```
 
-## Server messages (what you receive)
+## Topics
 
-### Connection acknowledgement
+Subscribe to a category to receive all records in it, or to a category/entity topic to receive only that entity.
 
-On connect, the server sends:
+| Dataset | Broad topic | Entity topic |
+|---|---|---|
+| Forex | `forex` | `forex:<code>` |
+| Forex interbank | `forexInterbank` | `forexInterbank:<bankCode-or-code>` |
+| Stocks / equities | `stocks` | `stocks:<ticker-or-company-id>` |
+| Commodities | `commodities` | `commodities:<code>` |
+| Crypto | `crypto` | `crypto:<symbol-or-code>` |
+| Indices | `indices` | `indices:<code>` |
+| Bonds | `bonds` | `bonds:<code>` |
+| ETFs | `etfs` | `etfs:<code>` |
+| Mutual funds | `mutual_funds` | `mutual_funds:<code>` |
+| Pumps / fuel prices | `pumps` | `pumps:<brand-or-id>` |
+| GoldBod | `gold` | `gold:<code>` |
+| Treasury | `treasury` | `treasury:<id-or-name>` |
+| Economic datasets | `economy` | `economy:<id>` |
+| Local observations | `local` | `local:<id>` |
+| Events | `events` | `events:<code>` |
+
+### Shared endpoint subscriptions
+
+The shared REST endpoints are also covered. Subscribe to `shared` to receive changes from every dataset exposed by the shared endpoint, or use a dataset-specific shared topic:
+
+- `shared`
+- `shared:forex`
+- `shared:forex_interbank`
+- `shared:stocks`
+- `shared:commodities`
+- `shared:crypto`
+- `shared:indices`
+- `shared:bonds`
+- `shared:etfs`
+- `shared:mutual_funds`
+- `shared:pumps`
+- `shared:economy`
+- `shared:local`
+
+A shared topic publishes the changed record and identifies its dataset in the topic. It does not send a full re-query of the entire shared response on every change.
+
+## Server messages
+
+Connection acknowledgement:
 
 ```json
 {
   "event": "connected",
   "path": "/ws",
-  "subscribedTopics": ["forex", "crypto"],
-  "now": "2026-01-01T00:00:00.000Z"
+  "subscribedTopics": ["forex", "shared"],
+  "now": "2026-12-28T00:00:00.000Z"
 }
 ```
 
-### Update envelopes
-
-When data changes, you’ll receive messages shaped like:
+Update envelope:
 
 ```json
 {
-  "topic": "forex",
+  "topic": "forex:USDGHS",
   "event": "updated",
-  "publishedAt": "2026-01-01T00:00:00.000Z",
-  "data": { "...": "payload varies by topic" }
+  "publishedAt": "2026-12-28T00:00:00.000Z",
+  "data": {
+    "operation": "updated",
+    "collection": "forexes",
+    "id": "USDGHS",
+    "document": {
+      "code": "USDGHS",
+      "currentPrice": 10.5
+    }
+  }
 }
 ```
 
-Notes:
-- `topic` matches the broadcast topic (for example `forex` or `forex:USDGHS`).
-- `data` is whatever the server published (often the updated Mongo document).
+The `event` is `created`, `updated`, or `deleted`. For deletes, `document` is null and `documentKey` contains the deleted record identifier. For updates and inserts, `document` contains the latest document returned by MongoDB's change stream.
 
-## Browser usage example
+## Browser example
 
 ```js
-const ws = new WebSocket("ws://localhost:6060/ws?topics=forex,crypto");
+const ws = new WebSocket("wss://<api-host>/ws?topics=forex,shared");
+
+ws.addEventListener("message", ({ data }) => {
+  const update = JSON.parse(data);
+  if (update.event === "updated" || update.event === "created") {
+    // Update the relevant item in your client-side state/cache.
+    console.log(update.topic, update.data.document);
+  } else if (update.event === "deleted") {
+    // Remove update.data.id from the relevant client-side collection.
+    console.log("Deleted", update.topic, update.data.id);
+  }
+});
 
 ws.addEventListener("open", () => {
-  console.log("ws connected");
-  // Subscribe to a single forex pair after connect:
-  ws.send(JSON.stringify({ type: "subscribe", topic: "forex:USDGHS" }));
+  ws.send(JSON.stringify({ type: "subscribe", topic: "crypto" }));
 });
-
-ws.addEventListener("message", (evt) => {
-  const msg = JSON.parse(evt.data);
-  console.log("ws message", msg);
-});
-
-ws.addEventListener("close", () => console.log("ws closed"));
-ws.addEventListener("error", (err) => console.error("ws error", err));
 ```
 
-## Node.js usage example
+## How updates are detected
 
-Install a WS client:
+The server listens to MongoDB change streams at database level. This captures writes made by API routes, background jobs, and external scraper processes that write to the same MongoDB database. It does not depend on each GET controller manually publishing an event.
 
-```bash
-npm i ws
-```
+**MongoDB requirement:** change streams require a replica set or sharded cluster. MongoDB Atlas supports this. A standalone local MongoDB server will not provide change streams.
 
-Then:
-
-```js
-import WebSocket from "ws";
-
-const ws = new WebSocket("ws://localhost:6060/ws?topics=stocks");
-
-ws.on("open", () => {
-  console.log("ws connected");
-  ws.send(JSON.stringify({ type: "subscribe", topic: "stocks:ticker:GOOG" }));
-});
-
-ws.on("message", (data) => {
-  const msg = JSON.parse(data.toString());
-  console.log("ws message", msg.topic, msg.event);
-});
-
-ws.on("close", () => console.log("ws closed"));
-ws.on("error", (err) => console.error("ws error", err));
-```
-
-## Quick testing (manual)
-
-1. Connect a WebSocket client and subscribe to a topic (e.g. `forex`).
-2. Call an HTTP endpoint that updates data (e.g. your `PUT`/`POST` update routes).
-3. Watch the WS client receive an `event: "updated"` message immediately after the HTTP request succeeds.
-
+The WebSocket server is initialized by the API process. If the API is deployed as multiple independent instances, each instance needs a cross-instance pub/sub layer (for example Redis) so every connected client receives updates regardless of which instance accepted the connection.
