@@ -1,9 +1,10 @@
 import type http from 'http';
 import mongoose from 'mongoose';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { getRedisClient } from '../redis';
 
 type Topic = string;
-type ClientState = { topics: Set<Topic> };
+type ClientState = { topics: Set<Topic>; alive: boolean };
 type RealtimeMessage =
   | { type: 'ping' }
   | { type: 'subscribe'; topic: string }
@@ -15,207 +16,310 @@ type BroadcastEnvelope = {
   data: unknown;
 };
 
+const REDIS_CHANNEL = '28-markets:realtime:v1';
+const MAX_SUBSCRIPTIONS = 100;
+const MAX_PAYLOAD_BYTES = 16 * 1024;
+const HEARTBEAT_INTERVAL_MS = 30_000;
+const STREAM_RETRY_BASE_MS = 1_000;
+const STREAM_RETRY_MAX_MS = 30_000;
+
 let wss: WebSocketServer | null = null;
 let changeStream: ReturnType<NonNullable<typeof mongoose.connection.db>['watch']> | null = null;
-let changeStreamStarting = false;
+let streamStarting = false;
+let streamStopped = false;
+let streamRetryTimer: NodeJS.Timeout | null = null;
+let streamRetryAttempt = 0;
+let heartbeatTimer: NodeJS.Timeout | null = null;
+let redisSubscriber: ReturnType<NonNullable<Awaited<ReturnType<typeof getRedisClient>>>['duplicate']> | null = null;
+let redisSubscriptionReady = false;
 const clientState = new WeakMap<WebSocket, ClientState>();
 
 const MODEL_TOPICS: Record<string, string> = {
-  Forex: 'forex',
-  ForexInterbank: 'forexInterbank',
-  Commodity: 'commodities',
-  Crypto: 'crypto',
-  CoinGainers: 'crypto',
-  CoinLosers: 'crypto',
-  CoinHistory: 'crypto',
-  Index: 'indices',
-  Bond: 'bonds',
-  ETF: 'etfs',
-  MutualFund: 'mutual_funds',
-  Pump: 'pumps',
-  Profile: 'stocks',
-  Statistics: 'stocks',
-  Dividends: 'stocks',
-  Earnings: 'stocks',
-  Financial: 'stocks',
-  Holders: 'stocks',
-  PriceHistory: 'stocks',
-  Goldbod: 'gold',
-  TreasuryBond: 'treasury',
-  Event: 'events',
+  Forex: 'forex', ForexInterbank: 'forexInterbank',
+  Commodity: 'commodities', Crypto: 'crypto', CoinGainers: 'crypto',
+  CoinLosers: 'crypto', CoinHistory: 'crypto',
+  Index: 'indices', Bond: 'bonds', ETF: 'etfs', MutualFund: 'mutual_funds',
+  Pump: 'pumps', Profile: 'stocks', Statistics: 'stocks', Dividends: 'stocks',
+  Earnings: 'stocks', Financial: 'stocks', Holders: 'stocks', PriceHistory: 'stocks',
+  Goldbod: 'gold', GoldBod: 'gold', TreasuryBond: 'treasury', Event: 'events',
   EconomicObservation: 'local',
 };
 
+const DATASET_TOPICS = new Set([
+  'forex', 'forexInterbank', 'commodities', 'crypto', 'indices', 'bonds',
+  'etfs', 'mutual_funds', 'pumps', 'stocks', 'gold', 'treasury', 'events',
+  'economy', 'local',
+]);
 const topicMatches = (subscribed: string, published: string): boolean =>
   published === subscribed || published.startsWith(`${subscribed}:`);
+
+function isValidTopic(topic: string): boolean {
+  if (topic === 'shared') return true;
+  const parts = topic.split(':');
+  if (parts[0] === 'shared') {
+    return parts.length <= 3 && (parts.length === 1 || DATASET_TOPICS.has(parts[1]));
+  }
+  return parts.length <= 2 && DATASET_TOPICS.has(parts[0]) &&
+    (parts.length === 1 || /^[a-zA-Z0-9_-]{1,100}$/.test(parts[1]));
+}
+
+function send(ws: WebSocket, value: unknown) {
+  if (ws.readyState === ws.OPEN && ws.bufferedAmount < 1_000_000) {
+    ws.send(JSON.stringify(value));
+  }
+}
+
+function broadcastLocal(message: BroadcastEnvelope) {
+  if (!wss) return;
+  for (const ws of wss.clients) {
+    if (ws.readyState !== ws.OPEN) continue;
+    const state = clientState.get(ws);
+    if (!state || ![...state.topics].some((topic) => topicMatches(topic, message.topic))) continue;
+    send(ws, message);
+  }
+}
+
+export function broadcast(topic: Topic, event: string, data: unknown) {
+  if (!isValidTopic(topic)) return;
+  const message: BroadcastEnvelope = {
+    topic, event, publishedAt: new Date().toISOString(), data,
+  };
+  void publishEnvelope(message);
+}
+
+async function publishEnvelope(message: BroadcastEnvelope) {
+  try {
+    const redis = await getRedisClient();
+    if (redis?.isReady) {
+      await redis.publish(REDIS_CHANNEL, JSON.stringify(message));
+      return;
+    }
+  } catch (error) {
+    console.error('Realtime Redis publish failed; using local broadcast:', error);
+  }
+  broadcastLocal(message);
+}
+
+async function initRedisSubscriber() {
+  if (redisSubscriptionReady) return;
+  try {
+    const publisher = await getRedisClient();
+    if (!publisher?.isReady) return;
+    const subscriber = publisher.duplicate();
+    subscriber.on('error', (error: Error) => console.error('Realtime Redis subscriber error:', error.message));
+    await subscriber.connect();
+    await subscriber.subscribe(REDIS_CHANNEL, (raw) => {
+      try {
+        const message = JSON.parse(raw) as BroadcastEnvelope;
+        if (message && typeof message.topic === 'string' && isValidTopic(message.topic)) {
+          broadcastLocal(message);
+        }
+      } catch (error) {
+        console.error('Invalid realtime Redis message:', error);
+      }
+    });
+    redisSubscriber = subscriber;
+    redisSubscriptionReady = true;
+    console.info('Realtime Redis Pub/Sub connected');
+  } catch (error) {
+    console.error('Realtime Redis Pub/Sub unavailable; local delivery remains active:', error);
+  }
+}
 
 export function initRealtimeWebsocketServer(
   server: http.Server,
   opts?: { path?: string; allowedOrigins?: string[] },
 ) {
   if (wss) return wss;
-
   const path = opts?.path ?? '/ws';
   const allowedOrigins = opts?.allowedOrigins ?? [];
   wss = new WebSocketServer({
     server,
     path,
+    maxPayload: MAX_PAYLOAD_BYTES,
+    perMessageDeflate: false,
     verifyClient: (info: any, done: (res: boolean, code?: number, name?: string) => void) => {
       const origin = info.origin;
-      if (!origin || allowedOrigins.length === 0) return done(true);
-      return done(allowedOrigins.includes(origin));
+      if (!origin) return done(true); // Native/server clients may not send Origin.
+      if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) return done(true);
+      return done(false, 403, 'Origin not allowed');
     },
   });
 
   wss.on('connection', (ws: WebSocket, req: any) => {
     const url = new URL(req.url ?? path, 'http://localhost');
     const initialTopics = (url.searchParams.get('topics') ?? '')
-      .split(',').map((topic) => topic.trim()).filter(Boolean);
-    clientState.set(ws, { topics: new Set(initialTopics) });
+      .split(',').map((topic) => topic.trim())
+      .filter((topic) => topic && isValidTopic(topic)).slice(0, MAX_SUBSCRIPTIONS);
+    const state: ClientState = { topics: new Set(initialTopics), alive: true };
+    clientState.set(ws, state);
 
-    ws.send(JSON.stringify({
-      event: 'connected',
-      path,
-      subscribedTopics: initialTopics,
-      now: new Date().toISOString(),
-    }));
-
-    ws.on('message', (raw: any) => {
-      const state = clientState.get(ws);
-      if (!state) return;
+    ws.on('pong', () => { state.alive = true; });
+    ws.on('message', (raw) => {
       let msg: RealtimeMessage;
       try {
         msg = JSON.parse(raw.toString());
       } catch {
-        ws.send(JSON.stringify({ event: 'error', message: 'Invalid JSON message' }));
+        send(ws, { event: 'error', message: 'Invalid JSON message' });
         return;
       }
-
       if (msg.type === 'ping') {
-        ws.send(JSON.stringify({ event: 'pong', now: new Date().toISOString() }));
+        send(ws, { event: 'pong', now: new Date().toISOString() });
         return;
       }
       if ((msg.type === 'subscribe' || msg.type === 'unsubscribe') &&
-          typeof msg.topic === 'string' && /^[a-zA-Z0-9:_-]{1,120}$/.test(msg.topic)) {
+          typeof msg.topic === 'string' && isValidTopic(msg.topic)) {
         if (msg.type === 'subscribe') {
+          if (!state.topics.has(msg.topic) && state.topics.size >= MAX_SUBSCRIPTIONS) {
+            send(ws, { event: 'error', message: `Maximum ${MAX_SUBSCRIPTIONS} subscriptions reached.` });
+            return;
+          }
           state.topics.add(msg.topic);
-          ws.send(JSON.stringify({ event: 'subscribed', topic: msg.topic }));
+          send(ws, { event: 'subscribed', topic: msg.topic });
         } else {
           state.topics.delete(msg.topic);
-          ws.send(JSON.stringify({ event: 'unsubscribed', topic: msg.topic }));
+          send(ws, { event: 'unsubscribed', topic: msg.topic });
         }
         return;
       }
-      ws.send(JSON.stringify({ event: 'error', message: 'Unsupported message or invalid topic.' }));
+      send(ws, { event: 'error', message: 'Unsupported message or invalid topic.' });
     });
+    ws.on('error', (error) => console.error('Realtime WebSocket client error:', error.message));
+    send(ws, { event: 'connected', path, subscribedTopics: initialTopics, now: new Date().toISOString() });
   });
 
+  heartbeatTimer = setInterval(() => {
+    for (const ws of wss?.clients ?? []) {
+      const state = clientState.get(ws);
+      if (!state) continue;
+      if (!state.alive) {
+        ws.terminate();
+        continue;
+      }
+      state.alive = false;
+      ws.ping();
+    }
+  }, HEARTBEAT_INTERVAL_MS);
+  heartbeatTimer.unref();
+  void initRedisSubscriber();
   return wss;
 }
 
-export function broadcast(topic: Topic, event: string, data: unknown) {
-  if (!wss) return;
-  const payload: BroadcastEnvelope = {
-    topic,
-    event,
-    publishedAt: new Date().toISOString(),
-    data,
-  };
-  const message = JSON.stringify(payload);
-
-  for (const ws of wss.clients) {
-    if (ws.readyState !== ws.OPEN) continue;
-    const state = clientState.get(ws);
-    if (!state || ![...state.topics].some((subscribed) => topicMatches(subscribed, topic))) continue;
-    ws.send(message);
-  }
+function topicForModel(modelName: string, collectionName: string): string | null {
+  if (MODEL_TOPICS[modelName]) return MODEL_TOPICS[modelName];
+  if (/^(GDP|Growth|Inflation|InterestRate|Unemployment|BalanceOfTrade|Government|Fiscal)/i.test(modelName)) return 'economy';
+  if (/forex.?interbank/i.test(`${modelName} ${collectionName}`)) return 'forexInterbank';
+  if (/forex/i.test(`${modelName} ${collectionName}`)) return 'forex';
+  if (/goldbod/i.test(`${modelName} ${collectionName}`)) return 'gold';
+  if (/crypto|coin(gainer|loser|history)/i.test(`${modelName} ${collectionName}`)) return 'crypto';
+  if (/commodity/i.test(`${modelName} ${collectionName}`)) return 'commodities';
+  if (/pump|fuel/i.test(`${modelName} ${collectionName}`)) return 'pumps';
+  if (/treasury/i.test(`${modelName} ${collectionName}`)) return 'treasury';
+  if (/mutual.?fund/i.test(`${modelName} ${collectionName}`)) return 'mutual_funds';
+  if (/\betf\b/i.test(`${modelName} ${collectionName}`)) return 'etfs';
+  if (/bond/i.test(`${modelName} ${collectionName}`)) return 'bonds';
+  if (/index|indice/i.test(`${modelName} ${collectionName}`)) return 'indices';
+  if (/stock|equity|profile|dividend|earning|holder|financial|pricehistory|statistics/i.test(`${modelName} ${collectionName}`)) return 'stocks';
+  if (/economicobservation|local/i.test(`${modelName} ${collectionName}`)) return 'local';
+  if (/event/i.test(`${modelName} ${collectionName}`)) return 'events';
+  return null;
 }
 
 const getEntityKey = (document: Record<string, any> | undefined, id: unknown): string => {
-  if (!document) return String(id ?? 'unknown');
-  const value = document.code ?? document.symbol ?? document.ticker_symbol ??
-    document.bankCode ?? document.company_id ?? document._id ?? id;
+  const value = document?.code ?? document?.symbol ?? document?.ticker_symbol ??
+    document?.bankCode ?? document?.company_id ?? document?.country_code ??
+    document?.asset_code ?? document?.pair ?? document?.name ?? document?._id ?? id;
   return String(value ?? 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
 };
 
-const topicForModel = (modelName: string, collectionName: string): string => {
-  if (MODEL_TOPICS[modelName]) return MODEL_TOPICS[modelName];
-  if (/^GDP|Growth|Inflation|InterestRate|Unemployment|BalanceOfTrade|Government|Fiscal/.test(modelName)) return 'economy';
-  if (/forexinterbank/i.test(collectionName)) return 'forexInterbank';
-  if (/forex.*history/i.test(collectionName)) return 'forex';
-  if (/goldbod/i.test(collectionName)) return 'gold';
-  if (/crypto/i.test(collectionName)) return 'crypto';
-  if (/commodity/i.test(collectionName)) return 'commodities';
-  return `collection:${collectionName}`;
-};
+let resumeToken: unknown;
+function scheduleStreamRestart() {
+  if (streamStopped || streamRetryTimer) return;
+  const delay = Math.min(STREAM_RETRY_BASE_MS * (2 ** streamRetryAttempt), STREAM_RETRY_MAX_MS);
+  streamRetryAttempt += 1;
+  streamRetryTimer = setTimeout(() => {
+    streamRetryTimer = null;
+    startRealtimeChangeStreams();
+  }, delay);
+  streamRetryTimer.unref();
+}
 
-/**
- * Publish database changes, not GET requests. MongoDB change streams observe writes
- * from API handlers, scraper jobs, and other services sharing this database.
- * Requires a MongoDB replica set or sharded cluster (e.g. MongoDB Atlas).
- */
+/** MongoDB change streams observe writes from API handlers, scrapers and workers. */
 export function startRealtimeChangeStreams() {
-  if (changeStream || changeStreamStarting) return;
+  if (changeStream || streamStarting || streamStopped) return;
   const db = mongoose.connection.db;
   if (!db) {
     console.warn('Realtime change streams not started: MongoDB is not connected.');
+    scheduleStreamRestart();
     return;
   }
-  changeStreamStarting = true;
-
-  const collectionTopics = new Map<string, string>();
-  for (const model of Object.values(mongoose.models)) {
-    const topic = topicForModel(model.modelName, model.collection.name);
-    // Never publish unrelated collections such as API keys, users, or usage records.
-    if (!topic.startsWith('collection:')) collectionTopics.set(model.collection.name, topic);
-  }
-
+  streamStarting = true;
   try {
-    changeStream = db.watch([], { fullDocument: 'updateLookup' });
+    const collectionTopics = new Map<string, string>();
+    for (const model of Object.values(mongoose.models)) {
+      const topic = topicForModel(model.modelName, model.collection.name);
+      if (topic) collectionTopics.set(model.collection.name, topic);
+    }
+    const options: Record<string, unknown> = { fullDocument: 'updateLookup', fullDocumentBeforeChange: 'whenAvailable' };
+    if (resumeToken) options.resumeAfter = resumeToken;
+    changeStream = db.watch([], options as any);
     changeStream.on('change', (change: any) => {
+      resumeToken = change._id ?? resumeToken;
       const collection = change.ns?.coll;
-      if (!collection) return;
-      const topic = collectionTopics.get(collection);
+      const topic = collection ? collectionTopics.get(collection) : null;
       if (!topic) return;
       const document = change.fullDocument?.toObject
         ? change.fullDocument.toObject()
-        : change.fullDocument ?? undefined;
+        : change.fullDocument ?? change.fullDocumentBeforeChange ?? undefined;
       const id = getEntityKey(document, change.documentKey?._id);
       const operation = change.operationType === 'insert' ? 'created'
         : change.operationType === 'delete' ? 'deleted' : 'updated';
       const payload = {
-        operation,
-        collection,
-        id,
-        document: document ?? null,
+        operation, collection, id, document: document ?? null,
         documentKey: change.documentKey ?? null,
         clusterTime: change.clusterTime?.toString?.() ?? null,
       };
-
       const sharedDataset = topic === 'forexInterbank' ? 'forex_interbank' : topic;
       broadcast(`${topic}:${id}`, operation, payload);
       broadcast(`shared:${sharedDataset}:${id}`, operation, payload);
+      broadcast(`shared:${sharedDataset}`, operation, payload);
     });
     changeStream.on('error', (error: Error) => {
       console.error('Realtime MongoDB change stream error:', error);
+      const failed = changeStream;
       changeStream = null;
+      void failed?.close().catch(() => undefined);
+      scheduleStreamRestart();
     });
     changeStream.on('close', () => {
       changeStream = null;
-      console.warn('Realtime MongoDB change stream closed.');
+      if (!streamStopped) {
+        console.warn('Realtime MongoDB change stream closed; scheduling restart.');
+        scheduleStreamRestart();
+      }
     });
+    streamRetryAttempt = 0;
   } catch (error) {
     changeStream = null;
     console.error('Unable to start realtime MongoDB change stream:', error);
+    scheduleStreamRestart();
   } finally {
-    changeStreamStarting = false;
+    streamStarting = false;
   }
 }
 
 export async function stopRealtimeChangeStreams() {
+  streamStopped = true;
+  if (streamRetryTimer) clearTimeout(streamRetryTimer);
+  streamRetryTimer = null;
   const stream = changeStream;
   changeStream = null;
   if (stream) await stream.close();
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = null;
+  if (redisSubscriber?.isOpen) await redisSubscriber.quit();
+  redisSubscriber = null;
+  redisSubscriptionReady = false;
 }
 
 export function publishForexUpdate(code: string, forex: unknown) {
