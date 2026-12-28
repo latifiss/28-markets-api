@@ -50,10 +50,10 @@ const DATASET_TOPICS = new Set([
   'etfs', 'mutual_funds', 'pumps', 'stocks', 'gold', 'treasury', 'events',
   'economy', 'local', 'forex_interbank',
 ]);
-const topicMatches = (subscribed: string, published: string): boolean =>
+export const realtimeTopicMatches = (subscribed: string, published: string): boolean =>
   published === subscribed || published.startsWith(`${subscribed}:`);
 
-function isValidTopic(topic: string): boolean {
+export function isValidRealtimeTopic(topic: string): boolean {
   if (topic === 'shared') return true;
   const parts = topic.split(':');
   if (parts[0] === 'shared') {
@@ -74,13 +74,13 @@ function broadcastLocal(message: BroadcastEnvelope) {
   for (const ws of wss.clients) {
     if (ws.readyState !== ws.OPEN) continue;
     const state = clientState.get(ws);
-    if (!state || ![...state.topics].some((topic) => topicMatches(topic, message.topic))) continue;
+    if (!state || ![...state.topics].some((topic) => realtimeTopicMatches(topic, message.topic))) continue;
     send(ws, message);
   }
 }
 
 export function broadcast(topic: Topic, event: string, data: unknown) {
-  if (!isValidTopic(topic)) return;
+  if (!isValidRealtimeTopic(topic)) return;
   const message: BroadcastEnvelope = {
     topic, event, publishedAt: new Date().toISOString(), data,
   };
@@ -92,6 +92,7 @@ async function publishEnvelope(message: BroadcastEnvelope) {
     const redis = await getRedisClient();
     if (redis?.isReady) {
       await redis.publish(REDIS_CHANNEL, JSON.stringify(message));
+      if (!redisSubscriptionReady) broadcastLocal(message);
       return;
     }
   } catch (error) {
