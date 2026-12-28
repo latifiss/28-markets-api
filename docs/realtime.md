@@ -8,11 +8,13 @@ The API exposes a WebSocket endpoint for database-driven real-time updates. REST
 - Production: `wss://<api-host>/ws`
 - Optional custom path: set `WS_PATH=/ws`.
 
-Subscribe on connection:
+Connections require the same credentials as the REST API: a valid bearer JWT or an active API key. Native clients can send an `Authorization: Bearer <token>` or `x-api-key: <key>` header. Browser WebSocket APIs cannot set arbitrary headers, so browser clients can pass a short-lived bearer JWT in the `token` query parameter:
 
 ```text
-wss://<api-host>/ws?topics=forex,crypto,shared
+wss://<api-host>/ws?token=<jwt>&topics=forex,crypto,shared
 ```
+
+Avoid putting long-lived API keys in URLs. Query-string JWTs may appear in proxy access logs, so use short-lived tokens and redact the `token` parameter from logs.
 
 Or subscribe after connecting:
 
@@ -106,7 +108,7 @@ The `event` is `created`, `updated`, or `deleted`. For deletes, the server reque
 ## Browser example
 
 ```js
-const ws = new WebSocket("wss://<api-host>/ws?topics=forex,shared");
+const ws = new WebSocket("wss://<api-host>/ws?token=<short-lived-jwt>&topics=forex,shared");
 
 ws.addEventListener("message", ({ data }) => {
   const update = JSON.parse(data);
@@ -135,7 +137,7 @@ The WebSocket server uses Redis Pub/Sub when `REDIS_URL` (or the supported `REDI
 
 ## Delivery and operational limits
 
-- Browser origins are checked against the API's configured CORS origin allow-list. Non-browser clients without an `Origin` header are allowed.
+- Every connection is authenticated using the API's bearer JWT or active API key rules. Browser origins are checked against the API's configured CORS origin allow-list. Non-browser clients without an `Origin` header are allowed.
 - Each connection can hold up to 100 subscriptions. Messages are limited to 16 KiB.
 - The server sends WebSocket protocol ping frames every 30 seconds and terminates unresponsive clients.
 - A slow client whose outgoing buffer reaches 1 MiB is not sent additional messages until it catches up.
