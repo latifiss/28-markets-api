@@ -132,6 +132,7 @@ const getEntityKey = (document: Record<string, any> | undefined, id: unknown): s
 const topicForModel = (modelName: string, collectionName: string): string => {
   if (MODEL_TOPICS[modelName]) return MODEL_TOPICS[modelName];
   if (/^GDP|Growth|Inflation|InterestRate|Unemployment|BalanceOfTrade|Government|Fiscal/.test(modelName)) return 'economy';
+  if (/forexinterbank/i.test(collectionName)) return 'forexInterbank';
   if (/forex.*history/i.test(collectionName)) return 'forex';
   if (/goldbod/i.test(collectionName)) return 'gold';
   if (/crypto/i.test(collectionName)) return 'crypto';
@@ -179,8 +180,9 @@ export function startRealtimeChangeStreams() {
         clusterTime: change.clusterTime?.toString?.() ?? null,
       };
 
+      const sharedDataset = topic === 'forexInterbank' ? 'forex_interbank' : topic;
       broadcast(`${topic}:${id}`, operation, payload);
-      broadcast(`shared:${topic}:${id}`, operation, payload);
+      broadcast(`shared:${sharedDataset}:${id}`, operation, payload);
     });
     changeStream.on('error', (error: Error) => {
       console.error('Realtime MongoDB change stream error:', error);
