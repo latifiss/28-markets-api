@@ -1,5 +1,9 @@
 import type http from 'http';
+import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
+import ApiKey from '../../models/apiKey';
+import User from '../../models/user';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { getRedisClient } from '../redis';
 
@@ -35,6 +39,32 @@ let redisSubscriptionReady = false;
 let redisRetryTimer: NodeJS.Timeout | null = null;
 let redisRetryAttempt = 0;
 const clientState = new WeakMap<WebSocket, ClientState>();
+
+async function isAuthorizedWebSocketRequest(req: http.IncomingMessage): Promise<boolean> {
+  const authorization = req.headers.authorization;
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const bearerToken = typeof authorization === 'string' && authorization.startsWith('Bearer ')
+    ? authorization.slice(7)
+    : url.searchParams.get('token');
+  if (bearerToken) {
+    const secret = process.env.JWT_SECRET;
+    if (!secret || secret.length < 32) return false;
+    try {
+      jwt.verify(bearerToken, secret);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const apiKey = req.headers['x-api-key'];
+  if (typeof apiKey !== 'string' || apiKey.length < 32 || apiKey.length > 256) return false;
+  const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex');
+  const record = await ApiKey.findOne({ keyHash, revoked: false }).select('_id userId').lean();
+  if (!record) return false;
+  const user = await User.findById(record.userId).select('isActive').lean();
+  return Boolean(user?.isActive);
+}
 
 const MODEL_TOPICS: Record<string, string> = {
   Forex: 'forex', ForexPriceHistory: 'forex', ForexInterbank: 'forexInterbank', ForexInterbankPriceHistory: 'forexInterbank',
@@ -157,9 +187,15 @@ export function initRealtimeWebsocketServer(
     perMessageDeflate: false,
     verifyClient: (info: any, done: (res: boolean, code?: number, name?: string) => void) => {
       const origin = info.origin;
-      if (!origin) return done(true); // Native/server clients may not send Origin.
-      if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) return done(true);
-      return done(false, 403, 'Origin not allowed');
+      if (origin && allowedOrigins.length > 0 && !allowedOrigins.includes(origin)) {
+        return done(false, 403, 'Origin not allowed');
+      }
+      void isAuthorizedWebSocketRequest(info.req)
+        .then((authorized) => done(authorized, authorized ? undefined : 401, authorized ? undefined : 'Authentication required'))
+        .catch((error) => {
+          console.error('Realtime WebSocket authentication failed:', error);
+          done(false, 503, 'Authentication unavailable');
+        });
     },
   });
 
