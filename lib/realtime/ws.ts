@@ -32,6 +32,8 @@ let streamRetryAttempt = 0;
 let heartbeatTimer: NodeJS.Timeout | null = null;
 let redisSubscriber: ReturnType<NonNullable<Awaited<ReturnType<typeof getRedisClient>>>['duplicate']> | null = null;
 let redisSubscriptionReady = false;
+let redisRetryTimer: NodeJS.Timeout | null = null;
+let redisRetryAttempt = 0;
 const clientState = new WeakMap<WebSocket, ClientState>();
 
 const MODEL_TOPICS: Record<string, string> = {
@@ -101,11 +103,22 @@ async function publishEnvelope(message: BroadcastEnvelope) {
   broadcastLocal(message);
 }
 
+function scheduleRedisSubscriberRetry() {
+  if (redisSubscriptionReady || redisRetryTimer || streamStopped) return;
+  const delay = Math.min(1_000 * (2 ** redisRetryAttempt), 30_000);
+  redisRetryAttempt += 1;
+  redisRetryTimer = setTimeout(() => {
+    redisRetryTimer = null;
+    void initRedisSubscriber();
+  }, delay);
+  redisRetryTimer.unref();
+}
+
 async function initRedisSubscriber() {
-  if (redisSubscriptionReady) return;
+  if (redisSubscriptionReady || streamStopped) return;
   try {
     const publisher = await getRedisClient();
-    if (!publisher?.isReady) return;
+    if (!publisher?.isReady) { scheduleRedisSubscriberRetry(); return; }
     const subscriber = publisher.duplicate();
     subscriber.on('error', (error: Error) => console.error('Realtime Redis subscriber error:', error.message));
     await subscriber.connect();
@@ -121,9 +134,11 @@ async function initRedisSubscriber() {
     });
     redisSubscriber = subscriber;
     redisSubscriptionReady = true;
+    redisRetryAttempt = 0;
     console.info('Realtime Redis Pub/Sub connected');
   } catch (error) {
     console.error('Realtime Redis Pub/Sub unavailable; local delivery remains active:', error);
+    scheduleRedisSubscriberRetry();
   }
 }
 
@@ -269,6 +284,7 @@ export function startRealtimeChangeStreams() {
       const collection = change.ns?.coll;
       const topic = collection ? collectionTopics.get(collection) : null;
       if (!topic) return;
+      if (!['insert', 'update', 'replace', 'delete'].includes(change.operationType)) return;
       const document = change.fullDocument?.toObject
         ? change.fullDocument.toObject()
         : change.fullDocument ?? change.fullDocumentBeforeChange ?? undefined;
@@ -313,6 +329,8 @@ export async function stopRealtimeChangeStreams() {
   streamStopped = true;
   if (streamRetryTimer) clearTimeout(streamRetryTimer);
   streamRetryTimer = null;
+  if (redisRetryTimer) clearTimeout(redisRetryTimer);
+  redisRetryTimer = null;
   const stream = changeStream;
   changeStream = null;
   if (stream) await stream.close();
