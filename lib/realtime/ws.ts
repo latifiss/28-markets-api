@@ -151,7 +151,25 @@ async function initRedisSubscriber() {
     const publisher = await getRedisClient();
     if (!publisher?.isReady) { scheduleRedisSubscriberRetry(); return; }
     const subscriber = publisher.duplicate();
-    subscriber.on('error', (error: Error) => console.error('Realtime Redis subscriber error:', error.message));
+    subscriber.on('error', (error: Error) => {
+      redisSubscriptionReady = false;
+      console.error('Realtime Redis subscriber error:', error.message);
+    });
+    // Redis clients automatically reconnect and restore subscriptions. While the
+    // subscriber is reconnecting, keep local delivery enabled so this instance
+    // does not silently drop messages published to Redis.
+    subscriber.on('reconnecting', () => {
+      redisSubscriptionReady = false;
+    });
+    subscriber.on('ready', () => {
+      redisSubscriptionReady = true;
+      redisRetryAttempt = 0;
+    });
+    subscriber.on('end', () => {
+      redisSubscriptionReady = false;
+      redisSubscriber = null;
+      scheduleRedisSubscriberRetry();
+    });
     await subscriber.connect();
     await subscriber.subscribe(REDIS_CHANNEL, (raw) => {
       try {
