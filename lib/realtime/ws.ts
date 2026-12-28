@@ -125,7 +125,7 @@ async function initRedisSubscriber() {
     await subscriber.subscribe(REDIS_CHANNEL, (raw) => {
       try {
         const message = JSON.parse(raw) as BroadcastEnvelope;
-        if (message && typeof message.topic === 'string' && isValidTopic(message.topic)) {
+        if (message && typeof message.topic === 'string' && isValidRealtimeTopic(message.topic)) {
           broadcastLocal(message);
         }
       } catch (error) {
@@ -166,7 +166,7 @@ export function initRealtimeWebsocketServer(
     const url = new URL(req.url ?? path, 'http://localhost');
     const initialTopics = (url.searchParams.get('topics') ?? '')
       .split(',').map((topic) => topic.trim())
-      .filter((topic) => topic && isValidTopic(topic)).slice(0, MAX_SUBSCRIPTIONS);
+      .filter((topic) => topic && isValidRealtimeTopic(topic)).slice(0, MAX_SUBSCRIPTIONS);
     const state: ClientState = { topics: new Set(initialTopics), alive: true };
     clientState.set(ws, state);
 
@@ -184,7 +184,7 @@ export function initRealtimeWebsocketServer(
         return;
       }
       if ((msg.type === 'subscribe' || msg.type === 'unsubscribe') &&
-          typeof msg.topic === 'string' && isValidTopic(msg.topic)) {
+          typeof msg.topic === 'string' && isValidRealtimeTopic(msg.topic)) {
         if (msg.type === 'subscribe') {
           if (!state.topics.has(msg.topic) && state.topics.size >= MAX_SUBSCRIPTIONS) {
             send(ws, { event: 'error', message: `Maximum ${MAX_SUBSCRIPTIONS} subscriptions reached.` });
