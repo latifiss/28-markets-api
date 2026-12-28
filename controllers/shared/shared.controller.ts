@@ -97,7 +97,8 @@ const getDataset = async (
 export const getSharedData = async (req: Request, res: Response): Promise<void> => {
   try {
     const rawInclude = parseList(req.query.include);
-    const preset = typeof req.query.preset === 'string' ? req.query.preset.toLowerCase() : '';
+    const presetValue = req.params.preset || req.query.preset;
+    const preset = typeof presetValue === 'string' ? presetValue.toLowerCase() : '';
     const requested = rawInclude.length
       ? rawInclude
       : PRESETS[preset] || DATASET_KEYS;
