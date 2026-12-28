@@ -299,9 +299,11 @@ function topicForModel(modelName: string, collectionName: string): string | null
 }
 
 const getEntityKey = (document: Record<string, any> | undefined, id: unknown): string => {
-  const value = document?.code ?? document?.symbol ?? document?.ticker_symbol ??
-    document?.bankCode ?? document?.company_id ?? document?.country_code ??
-    document?.asset_code ?? document?.pair ?? document?.name ?? document?._id ?? id;
+  const value = document?.brand_code ?? document?.bankCode ?? document?.bank_code ??
+    document?.ticker_symbol ?? document?.symbol ?? document?.company_id ??
+    document?.asset_code ?? document?.pair ?? document?.code ??
+    document?.event_code ?? document?.metric ?? document?.country_code ??
+    document?.name ?? document?._id ?? id;
   return String(value ?? 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
 };
 
