@@ -4,7 +4,7 @@ import path from 'path';
 import express from 'express';
 import mongoose from 'mongoose';
 import { connectDB } from './db';
-import { initRealtimeWebsocketServer } from './lib/realtime/ws';
+import { initRealtimeWebsocketServer, startRealtimeChangeStreams, stopRealtimeChangeStreams } from './lib/realtime/ws';
 import { closeRedisClient } from './lib/redis';
 import { validateEnvironment } from './config/env';
 import { createApp, allowedOrigins } from './app';
@@ -29,6 +29,7 @@ export async function start() {
     path: process.env.WS_PATH || '/ws',
     allowedOrigins,
   });
+  startRealtimeChangeStreams();
 
   await new Promise<void>((resolve, reject) => {
     const onError = (error: Error) => reject(error);
@@ -59,7 +60,7 @@ async function shutdown(signal: string) {
       if (!server.listening) return resolve();
       server.close((error) => (error ? reject(error) : resolve()));
     });
-    await Promise.allSettled([mongoose.disconnect(), closeRedisClient()]);
+    await Promise.allSettled([stopRealtimeChangeStreams(), mongoose.disconnect(), closeRedisClient()]);
     clearTimeout(forceExit);
     process.exitCode = 0;
   } catch (error) {
