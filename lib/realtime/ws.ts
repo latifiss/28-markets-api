@@ -162,8 +162,10 @@ async function initRedisSubscriber() {
       redisSubscriptionReady = false;
     });
     subscriber.on('ready', () => {
-      redisSubscriptionReady = true;
-      redisRetryAttempt = 0;
+      if (redisSubscriber === subscriber) {
+        redisSubscriptionReady = true;
+        redisRetryAttempt = 0;
+      }
     });
     subscriber.on('end', () => {
       redisSubscriptionReady = false;
