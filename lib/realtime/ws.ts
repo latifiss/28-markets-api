@@ -60,7 +60,22 @@ async function isAuthorizedWebSocketRequest(req: http.IncomingMessage): Promise<
   const apiKey = req.headers['x-api-key'];
   if (typeof apiKey !== 'string' || apiKey.length < 32 || apiKey.length > 256) return false;
   const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex');
-  const record = await ApiKey.findOne({ keyHash, revoked: false }).select('_id userId').lean();
+  let record = await ApiKey.findOne({ keyHash, revoked: false }).select('_id userId').lean();
+
+  // Match REST authentication: accept legacy plaintext keys once and migrate
+  // them to the hashed representation without interrupting existing clients.
+  if (!record) {
+    const legacy = await ApiKey.findOne({ key: apiKey, revoked: false })
+      .select('_id userId').lean();
+    if (legacy) {
+      record = legacy;
+      await ApiKey.updateOne(
+        { _id: legacy._id, key: apiKey },
+        { $set: { keyHash }, $unset: { key: 1 } },
+      );
+    }
+  }
+
   if (!record) return false;
   const user = await User.findById(record.userId).select('isActive').lean();
   return Boolean(user?.isActive);
