@@ -35,20 +35,20 @@ let redisSubscriptionReady = false;
 const clientState = new WeakMap<WebSocket, ClientState>();
 
 const MODEL_TOPICS: Record<string, string> = {
-  Forex: 'forex', ForexInterbank: 'forexInterbank',
+  Forex: 'forex', ForexPriceHistory: 'forex', ForexInterbank: 'forexInterbank', ForexInterbankPriceHistory: 'forexInterbank',
   Commodity: 'commodities', Crypto: 'crypto', CoinGainers: 'crypto',
   CoinLosers: 'crypto', CoinHistory: 'crypto',
   Index: 'indices', Bond: 'bonds', ETF: 'etfs', MutualFund: 'mutual_funds',
   Pump: 'pumps', Profile: 'stocks', Statistics: 'stocks', Dividends: 'stocks',
   Earnings: 'stocks', Financial: 'stocks', Holders: 'stocks', PriceHistory: 'stocks',
-  Goldbod: 'gold', GoldBod: 'gold', TreasuryBond: 'treasury', Event: 'events',
+  Goldbod: 'gold', GoldBod: 'gold', GoldbodPriceHistory: 'gold', TreasuryBond: 'treasury', Event: 'events',
   EconomicObservation: 'local',
 };
 
 const DATASET_TOPICS = new Set([
   'forex', 'forexInterbank', 'commodities', 'crypto', 'indices', 'bonds',
   'etfs', 'mutual_funds', 'pumps', 'stocks', 'gold', 'treasury', 'events',
-  'economy', 'local',
+  'economy', 'local', 'forex_interbank',
 ]);
 const topicMatches = (subscribed: string, published: string): boolean =>
   published === subscribed || published.startsWith(`${subscribed}:`);
