@@ -59,7 +59,8 @@ export function isValidRealtimeTopic(topic: string): boolean {
   if (topic === 'shared') return true;
   const parts = topic.split(':');
   if (parts[0] === 'shared') {
-    return parts.length <= 3 && (parts.length === 1 || DATASET_TOPICS.has(parts[1]));
+    return parts.length <= 3 && (parts.length === 1 || DATASET_TOPICS.has(parts[1])) &&
+      (parts.length < 3 || /^[a-zA-Z0-9_-]{1,100}$/.test(parts[2]));
   }
   return parts.length <= 2 && DATASET_TOPICS.has(parts[0]) &&
     (parts.length === 1 || /^[a-zA-Z0-9_-]{1,100}$/.test(parts[1]));
