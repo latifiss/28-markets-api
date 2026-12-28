@@ -156,7 +156,9 @@ export function startRealtimeChangeStreams() {
 
   const collectionTopics = new Map<string, string>();
   for (const model of Object.values(mongoose.models)) {
-    collectionTopics.set(model.collection.name, topicForModel(model.modelName, model.collection.name));
+    const topic = topicForModel(model.modelName, model.collection.name);
+    // Never publish unrelated collections such as API keys, users, or usage records.
+    if (!topic.startsWith('collection:')) collectionTopics.set(model.collection.name, topic);
   }
 
   try {
@@ -164,7 +166,8 @@ export function startRealtimeChangeStreams() {
     changeStream.on('change', (change: any) => {
       const collection = change.ns?.coll;
       if (!collection) return;
-      const topic = collectionTopics.get(collection) ?? `collection:${collection}`;
+      const topic = collectionTopics.get(collection);
+      if (!topic) return;
       const document = change.fullDocument?.toObject
         ? change.fullDocument.toObject()
         : change.fullDocument ?? undefined;
