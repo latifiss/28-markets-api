@@ -19,7 +19,7 @@ export const CURRENCY_COUNTRIES: Record<string, string[]> = {
   UAH: ['UA'], ILS: ['IL'], SAR: ['SA'], AED: ['AE'], QAR: ['QA'], KWD: ['KW'],
   BHD: ['BH'], OMR: ['OM'], JOD: ['JO'], IRR: ['IR'], IQD: ['IQ'],
   XCD: ['AG','DM','GD','KN','LC','VC'], BSD: ['BS'], BBD: ['BB'], JMD: ['JM'],
-  DOP: ['DO'], CRC: ['CR'], GTQ: ['GT'], PAB: ['PA'], UAH: ['UA'],
+  DOP: ['DO'], CRC: ['CR'], GTQ: ['GT'], PAB: ['PA'],
 };
 
 const COUNTRY_CURRENCY = new Map<string, string>();
