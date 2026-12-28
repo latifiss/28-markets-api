@@ -21,11 +21,11 @@ import { normalizeCountryCode, normalizeRegionCode } from '../../utils/countryRe
 
 type DatasetKey =
   | 'forex' | 'forex_interbank' | 'stocks' | 'commodities' | 'crypto'
-  | 'indices' | 'bonds' | 'etfs' | 'mutual_funds' | 'economy' | 'local';
+  | 'indices' | 'bonds' | 'etfs' | 'mutual_funds' | 'economy' | 'local' | 'pumps';
 
 const DATASET_KEYS: DatasetKey[] = [
   'forex', 'forex_interbank', 'stocks', 'commodities', 'crypto',
-  'indices', 'bonds', 'etfs', 'mutual_funds', 'economy', 'local',
+  'indices', 'bonds', 'etfs', 'mutual_funds', 'economy', 'local', 'pumps',
 ];
 
 const PRESETS: Record<string, DatasetKey[]> = {
@@ -36,7 +36,7 @@ const PRESETS: Record<string, DatasetKey[]> = {
   africa: ['forex', 'stocks', 'commodities', 'crypto', 'indices', 'bonds', 'etfs', 'mutual_funds', 'economy'],
   global: ['forex', 'commodities', 'crypto', 'indices', 'bonds', 'etfs', 'mutual_funds'],
   economy: ['economy'],
-  local: ['local', 'pumps' as DatasetKey, 'forex_interbank'],
+  local: ['local', 'pumps', 'forex_interbank'],
 };
 
 const ECONOMIC_MODELS = {
@@ -64,11 +64,14 @@ const getDataset = async (
   key: DatasetKey,
   filter: Record<string, unknown>,
   limit: number,
+  currencyCodes: string[],
 ): Promise<unknown> => {
   const find = (model: any, query = filter) => model.find(query).limit(limit).lean();
 
   switch (key) {
-    case 'forex': return find(Forex);
+    case 'forex': return currencyCodes.length
+      ? find(Forex, { $or: [{ from_code: { $in: currencyCodes } }, { to_code: { $in: currencyCodes } }] })
+      : find(Forex, {});
     case 'forex_interbank': return find(ForexInterbank);
     case 'stocks': return find(Profile, Object.keys(filter).length
       ? { ...filter, 'about.country_code': filter.country_code, 'about.region': filter.region }
@@ -86,6 +89,7 @@ const getDataset = async (
       return Object.fromEntries(entries);
     }
     case 'local': return find(EconomicObservation);
+    case 'pumps': return find(Pump);
     default: return [];
   }
 };
@@ -136,8 +140,14 @@ export const getSharedData = async (req: Request, res: Response): Promise<void> 
       filter.region = region;
     }
 
+    const currencyCodes = filter.country_code
+      ? currencyCodesForCountry(String(filter.country_code))
+      : filter.region
+        ? currencyCodesForRegion(String(filter.region))
+        : [];
+
     const tasks = await Promise.allSettled(include.map(async (key) => {
-      const data = await getDataset(key, filter, pageLimit);
+      const data = await getDataset(key, filter, pageLimit, currencyCodes);
       return [key, data] as const;
     }));
 
