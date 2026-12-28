@@ -51,7 +51,7 @@ Subscribe to a category to receive all records in it, or to a category/entity to
 
 ### Shared endpoint subscriptions
 
-The shared REST endpoints are also covered. Subscribe to `shared` to receive changes from every dataset exposed by the shared endpoint, or use a dataset-specific shared topic:
+The shared REST endpoints are also covered. Subscribe to `shared` to receive changes from every dataset exposed by the shared endpoint, or use a dataset-specific shared topic. The shared endpoint's dataset names are preserved:
 
 - `shared`
 - `shared:forex`
@@ -101,7 +101,7 @@ Update envelope:
 }
 ```
 
-The `event` is `created`, `updated`, or `deleted`. For deletes, `document` is null and `documentKey` contains the deleted record identifier. For updates and inserts, `document` contains the latest document returned by MongoDB's change stream.
+The `event` is `created`, `updated`, or `deleted`. For deletes, the server requests MongoDB's pre-image when available; otherwise `document` may be null and `documentKey` contains the deleted record identifier. For updates and inserts, `document` contains the latest document returned by MongoDB's change stream.
 
 ## Browser example
 
@@ -130,4 +130,15 @@ The server listens to MongoDB change streams at database level. This captures wr
 
 **MongoDB requirement:** change streams require a replica set or sharded cluster. MongoDB Atlas supports this. A standalone local MongoDB server will not provide change streams.
 
-The WebSocket server is initialized by the API process. If the API is deployed as multiple independent instances, each instance needs a cross-instance pub/sub layer (for example Redis) so every connected client receives updates regardless of which instance accepted the connection.
+The WebSocket server uses Redis Pub/Sub when `REDIS_URL` (or the supported `REDIS_HOST` configuration) is available. Each API instance publishes database changes to the shared channel and relays messages to its own connected clients. If Redis is unavailable, the process falls back to local delivery; cross-instance delivery is therefore unavailable until Redis recovers. MongoDB change streams remain the source of change detection.
+
+
+## Delivery and operational limits
+
+- Browser origins are checked against the API's configured CORS origin allow-list. Non-browser clients without an `Origin` header are allowed.
+- Each connection can hold up to 100 subscriptions. Messages are limited to 16 KiB.
+- The server sends WebSocket protocol ping frames every 30 seconds and terminates unresponsive clients.
+- A slow client whose outgoing buffer reaches 1 MiB is not sent additional messages until it catches up.
+- Change streams restart with bounded exponential backoff after an error or close. Resume tokens are retained in process memory while the process remains alive; a process restart begins from the current stream position, so events written while the process is down are not replayed.
+- The stream publishes only collections mapped to public market datasets. User, API-key, and usage collections are deliberately excluded.
+- Entity topics are derived from common identifiers such as code, symbol, ticker, bank code, company ID, country code, asset code, or pair. If a record has no recognized identifier, its MongoDB ID is used.
