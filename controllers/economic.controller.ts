@@ -1174,7 +1174,7 @@ const economicGeographyHandler = async (req: Request, res: Response, mode: 'coun
       const excludedRegions = csv(req.query.excludeRegions).map(v => normalizeRegionCode(v)!);
       if (excludedCountries.length) query.country_code = { $nin: excludedCountries };
       if (excludedRegions.length) query.region = { ...(query.region && typeof query.region === 'object' ? query.region : query.region ? { $eq: query.region } : {}), $nin: excludedRegions };
-      filters = { region, excludeCountries: excludedCountries, excludeRegions };
+      filters = { region, excludeCountries: excludedCountries, excludeRegions: excludedRegions };
     }
     const skip = (page - 1) * limit;
     const entries = await Promise.all(Object.entries(ECONOMIC_MODELS).map(async ([key, Model]) => {
